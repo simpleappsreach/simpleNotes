@@ -5,8 +5,8 @@
   "homepage": "https://ionicframework.com/",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build",
+    "start": "npm run copysqlwasm && ng serve",
+    "build": "npm run copysqlwasm && ng build",
     "watch": "ng build --watch --configuration development",
     "lint": "npm run eslint && npm run typecheck:e2e && npm run prettier -- --check",
     "lint:fix": "npm run eslint -- --fix && npm run prettier -- --write",
@@ -16,7 +16,8 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "ng test --no-watch",
     "test:unit:watch": "ng test --watch",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "copysqlwasm": "copyfiles -u 3 node_modules/sql.js/dist/sql-wasm.wasm src/assets"
   },
   "private": true,
   "dependencies": {
@@ -26,6 +27,7 @@
     "@angular/forms": "22.3.0",
     "@angular/platform-browser": "22.3.0",
     "@angular/router": "22.3.0",
+    "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "^8.6.3",
@@ -34,7 +36,9 @@
     "@capacitor/status-bar": "8.0.4",
     "@ionic/angular": "^9.0.0",
     "ionicons": "^8.1.0",
+    "jeep-sqlite": "2.8.0",
     "rxjs": "~7.8.0",
+    "sql.js": "1.11.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {
@@ -48,7 +52,9 @@
     "@ionic/prettier-config": "^4.0.0",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.6",
+    "@types/sql.js": "^1.16.1",
     "angular-eslint": "22.6.0",
+    "copyfiles": "^2.4.1",
     "eslint": "^10.10.0",
     "jsdom": "^31.0.0",
     "prettier": "^3.9.10",

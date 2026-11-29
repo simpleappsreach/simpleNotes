@@ -1,0 +1,41 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>Home</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+  <h1>Welcome to Simple Notes</h1>
+
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+    <button
+      type="button"
+      [class]="isOptionsOpen ? 'main-fab close-fab' : 'main-fab'"
+      (click)="toggleOptions()"
+      aria-label="Create a note"
+    >
+      @if (isOptionsOpen) {
+        <ion-icon name="close"></ion-icon>
+        <span class="main-label">Close</span>
+      } @else {
+        <ion-icon name="add"></ion-icon>
+        <span class="main-label">Add</span>
+      }
+    </button>
+
+    @if (isOptionsOpen) {
+      <div class="option-list" role="menu">
+        @for (option of options; track option.name) {
+          <button
+            type="button"
+            class="option-fab"
+            (click)="selectOption(option.name)"
+          >
+            <ion-icon [name]="option.icon"></ion-icon>
+            <span>{{ option.name }}</span>
+          </button>
+        }
+      </div>
+    }
+  </ion-fab>
+</ion-content>

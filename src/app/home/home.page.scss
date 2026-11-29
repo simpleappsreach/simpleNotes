@@ -1,0 +1,85 @@
+ion-fab {
+  margin: 16px;
+}
+
+.main-fab {
+  width: 132px;
+  height: 48px;
+  font-weight: 600;
+  font-size: 19px;
+  background: rgb(91, 91, 248);
+  color: #fff;
+  border: 1px solid #9ca3af;
+  border-radius: 20px;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  cursor: pointer;
+  text-align: center;
+  line-height: 1;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.main-fab ion-icon,
+.main-fab .main-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  line-height: 25px;
+  vertical-align: middle;
+}
+
+.main-fab ion-icon {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+}
+
+.main-fab.close-fab {
+  background: rgb(251, 113, 143);
+  color: whie;
+}
+
+.option-list {
+  position: absolute;
+  right: 0;
+  bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.option-fab {
+  width: 132px;
+  height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ebeff9;
+  color: #374151;
+  border: 1px solid #9ca3af;
+  border-radius: 20px;
+  margin-bottom: 8px;
+  box-shadow: none;
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.option-fab ion-icon {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+}
+
+.option-fab span {
+  display: inline-block;
+  margin-left: 8px;
+  white-space: nowrap;
+}
