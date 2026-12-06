@@ -39,47 +39,167 @@ ion-fab {
   flex-shrink: 0;
 }
 
-.main-fab.close-fab {
-  background: rgb(251, 113, 143);
-  color: whie;
+ion-modal.create-note-modal {
+  --width: 90%;
+  --max-width: 360px;
+  --height: auto;
+  --overflow: visible;
+  --border-radius: 18px;
+  --box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
 }
 
-.option-list {
-  position: absolute;
-  right: 0;
-  bottom: 56px;
+.popup-container {
+  padding: 22px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  gap: 16px;
 }
 
-.option-fab {
-  width: 132px;
-  height: 48px;
+.popup-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.popup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.popup-input,
+.dropdown-trigger {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: var(--ion-background-color, #fff);
+  color: var(--ion-text-color, #111827);
+  font-size: 16px;
   box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.popup-input:focus,
+.dropdown-trigger.open {
+  border-color: rgb(91, 91, 248);
+  box-shadow: 0 0 0 3px rgba(91, 91, 248, 0.15);
+}
+
+.dropdown-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.dropdown-trigger {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: #ebeff9;
-  color: #374151;
+  justify-content: space-between;
+  padding: 0 18px 0 14px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dropdown-arrow {
+  font-size: 18px;
+  color: #64748b;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.15s ease;
+}
+
+.dropdown-trigger.open .dropdown-arrow {
+  transform: rotate(180deg);
+  color: rgb(91, 91, 248);
+}
+
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: var(--ion-background-color, #fff);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dropdown-option {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ion-text-color, #111827);
+  font-size: 16px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dropdown-option:hover {
+  background: rgba(91, 91, 248, 0.08);
+}
+
+.dropdown-option.active {
+  background: rgba(91, 91, 248, 0.14);
+  color: rgb(91, 91, 248);
+  font-weight: 600;
+}
+
+.popup-error {
+  margin: 0;
+  font-size: 13px;
+  color: #ef4444;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.popup-btn {
+  flex: 1;
+  height: 44px;
   border: 1px solid #9ca3af;
   border-radius: 20px;
-  margin-bottom: 8px;
-  box-shadow: none;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 600;
+  color: #fff;
   cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
-.option-fab ion-icon {
-  width: 25px;
-  height: 25px;
-  flex-shrink: 0;
+.popup-btn:active {
+  transform: scale(0.98);
 }
 
-.option-fab span {
-  display: inline-block;
-  margin-left: 8px;
-  white-space: nowrap;
+.popup-cancel {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.popup-ok {
+  background: rgb(91, 91, 248);
 }

@@ -1,0 +1,142 @@
+.note-section {
+  height: 100%;
+}
+
+.text-section {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.text-editor {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--ion-color-medium-tint, #9ca3af);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.table-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: auto;
+}
+
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.items-table th,
+.items-table td {
+  border: 1px solid #d1d5db;
+  padding: 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.items-table thead th {
+  background: rgba(91, 91, 248, 0.08);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.items-table .check-col {
+  width: 63px;
+  text-align: center;
+}
+
+.items-table .action-col {
+  width: 64px;
+  text-align: center;
+}
+
+.items-table td.input-cell {
+  padding: 1px;
+}
+
+.cell-input {
+  display: block;
+  width: 100%;
+  height: 46px;
+  padding: 10px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.cell-input:focus {
+  border-color: rgb(91, 91, 248);
+}
+
+.row-checkbox {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: rgb(91, 91, 248);
+}
+
+.checklist-row {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.checklist-row.selected-row {
+  background-color: #dbeafe;
+  color: #111827;
+}
+
+.delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #ef4444;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.add-row-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 18px;
+  background: #ebeff9;
+  color: #374151;
+  border: 1px solid #9ca3af;
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-row-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

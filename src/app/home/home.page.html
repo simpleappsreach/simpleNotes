@@ -8,34 +8,79 @@
   <h1>Welcome to Simple Notes</h1>
 
   <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-    <button
-      type="button"
-      [class]="isOptionsOpen ? 'main-fab close-fab' : 'main-fab'"
-      (click)="toggleOptions()"
-      aria-label="Create a note"
-    >
-      @if (isOptionsOpen) {
-        <ion-icon name="close"></ion-icon>
-        <span class="main-label">Close</span>
-      } @else {
-        <ion-icon name="add"></ion-icon>
-        <span class="main-label">Add</span>
-      }
+    <button type="button" class="main-fab" (click)="openCreatePopup()" aria-label="Create a note">
+      <ion-icon name="add"></ion-icon>
+      <span class="main-label">Add</span>
     </button>
-
-    @if (isOptionsOpen) {
-      <div class="option-list" role="menu">
-        @for (option of options; track option.name) {
-          <button
-            type="button"
-            class="option-fab"
-            (click)="selectOption(option.name)"
-          >
-            <ion-icon [name]="option.icon"></ion-icon>
-            <span>{{ option.name }}</span>
-          </button>
-        }
-      </div>
-    }
   </ion-fab>
+
+  <ion-modal #createModal class="create-note-modal">
+    <ng-template>
+      <form class="popup-container" novalidate (ngSubmit)="confirmCreate()">
+        <h2 class="popup-title">New Note</h2>
+
+        <div class="popup-field">
+          <label for="note-name-input" class="popup-label">Name</label>
+          <input
+            id="note-name-input"
+            name="noteName"
+            type="text"
+            class="popup-input"
+            [(ngModel)]="noteName"
+            (ngModelChange)="onNameChange()"
+            placeholder="Enter note name"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            required
+          />
+          @if (isNameError) {
+          <p class="popup-error">Required</p>
+          }
+        </div>
+
+        <div class="popup-field">
+          <span id="note-type-label" class="popup-label">Type</span>
+          <div class="dropdown-wrapper">
+            <button
+              type="button"
+              class="dropdown-trigger"
+              [class.open]="isTypeDropdownOpen"
+              aria-labelledby="note-type-label"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="isTypeDropdownOpen"
+              (click)="toggleTypeDropdown()"
+            >
+              <span>{{ selectedTypeLabel }}</span>
+              <ion-icon name="chevron-down" class="dropdown-arrow"></ion-icon>
+            </button>
+
+            @if (isTypeDropdownOpen) {
+            <ul class="dropdown-list" role="listbox" aria-labelledby="note-type-label">
+              @for (option of options; track option.type) {
+              <li>
+                <button
+                  type="button"
+                  class="dropdown-option"
+                  [class.active]="option.type === selectedType"
+                  role="option"
+                  [attr.aria-selected]="option.type === selectedType"
+                  (click)="selectType(option)"
+                >
+                  <span>{{ option.name }}</span>
+                </button>
+              </li>
+              }
+            </ul>
+            }
+          </div>
+        </div>
+
+        <div class="popup-actions">
+          <button type="button" class="popup-btn popup-cancel" (click)="closeCreatePopup()">Cancel</button>
+          <button type="submit" class="popup-btn popup-ok">OK</button>
+        </div>
+      </form>
+    </ng-template>
+  </ion-modal>
 </ion-content>

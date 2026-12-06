@@ -1,46 +1,87 @@
-import { Component } from '@angular/core';
-import {
-  IonContent,
-  IonFab,
-  IonHeader,
-  IonIcon,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular';
+import { Component, ViewChild, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { IonContent, IonFab, IonHeader, IonIcon, IonModal, IonTitle, IonToolbar } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { add, checkbox, close, list, text } from 'ionicons/icons';
+import { add, chevronDown } from 'ionicons/icons';
+
+import type { NoteType } from '../services/sqlite';
+
+export interface NoteTypeOption {
+  name: string;
+  type: NoteType;
+}
 
 @Component({
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
-  imports: [
-    IonContent,
-    IonFab,
-    IonHeader,
-    IonIcon,
-    IonTitle,
-    IonToolbar,
-  ],
+  imports: [FormsModule, IonContent, IonFab, IonHeader, IonIcon, IonModal, IonTitle, IonToolbar],
 })
 export class HomePage {
-  isOptionsOpen = false;
-  readonly options = [
-    { name: 'Text', icon: 'text' },
-    { name: 'List', icon: 'list' },
-    { name: 'Checklist', icon: 'checkbox' },
-  ] as const;
+  @ViewChild('createModal') createModal?: IonModal;
+
+  private readonly router = inject(Router);
+
+  noteName = '';
+  selectedType: NoteType = 'text';
+  selectedTypeLabel = 'Text';
+  isNameError = false;
+  isTypeDropdownOpen = false;
+
+  readonly options: readonly NoteTypeOption[] = [
+    { name: 'Text', type: 'text' },
+    { name: 'List', type: 'list' },
+    { name: 'Checklist', type: 'checklist' },
+  ];
 
   constructor() {
-    addIcons({ add, checkbox, close, list, text });
+    addIcons({ add, chevronDown });
   }
 
-  toggleOptions(): void {
-    this.isOptionsOpen = !this.isOptionsOpen;
+  async openCreatePopup(): Promise<void> {
+    this.noteName = '';
+    this.selectedType = 'text';
+    this.selectedTypeLabel = 'Text';
+    this.isNameError = false;
+    this.isTypeDropdownOpen = false;
+    await this.createModal?.present();
   }
 
-  selectOption(name: 'Text' | 'List' | 'Checklist'): void {
-    console.log(name);
-    this.isOptionsOpen = false;
+  async closeCreatePopup(): Promise<void> {
+    this.isNameError = false;
+    this.isTypeDropdownOpen = false;
+    await this.createModal?.dismiss();
+  }
+
+  toggleTypeDropdown(): void {
+    this.isTypeDropdownOpen = !this.isTypeDropdownOpen;
+  }
+
+  selectType(option: NoteTypeOption): void {
+    this.selectedType = option.type;
+    this.selectedTypeLabel = option.name;
+    this.isTypeDropdownOpen = false;
+  }
+
+  onNameChange(): void {
+    if (this.noteName.trim()) {
+      this.isNameError = false;
+    }
+  }
+
+  async confirmCreate(): Promise<void> {
+    const trimmedName = this.noteName.trim();
+    if (!trimmedName) {
+      this.isNameError = true;
+      return;
+    }
+
+    this.isNameError = false;
+    this.isTypeDropdownOpen = false;
+    await this.createModal?.dismiss();
+    await this.router.navigate(['/add-edit-item', this.selectedType], {
+      queryParams: { name: trimmedName },
+    });
   }
 }
