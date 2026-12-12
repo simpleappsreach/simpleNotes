@@ -1,13 +1,26 @@
 <ion-header>
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/"></ion-back-button>
+      <ion-button aria-label="Back to notes" (click)="goBack()">
+        <ion-icon slot="icon-only" name="arrow-back"></ion-icon>
+      </ion-button>
     </ion-buttons>
     <ion-title>{{ pageTitle }}</ion-title>
+    <ion-buttons slot="end">
+      <ion-button color="danger" aria-label="Delete item" (click)="openDeletePopup()">
+        <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
-<ion-content class="ion-padding">
+<ion-content
+  class="ion-padding editor-content"
+  [class.text-type]="noteType === 'text'"
+  [class.list-type]="noteType === 'list'"
+  [class.checklist-type]="noteType === 'checklist'"
+>
+  <div class="editor-surface">
   @if (noteType === 'text') {
   <section class="note-section text-section">
     <textarea
@@ -156,4 +169,24 @@
     </button>
   </section>
   }
+  </div>
 </ion-content>
+
+<ion-modal #deleteModal class="create-note-modal delete-note-modal">
+  <ng-template>
+    <div class="popup-container">
+      <h2 class="popup-title">Delete item?</h2>
+      <p class="delete-confirm-copy">
+        Delete item "{{ noteName }}"? This cannot be undone.
+      </p>
+      <div class="popup-actions">
+        <button type="button" class="popup-btn popup-cancel" (click)="cancelDelete()">
+          Cancel
+        </button>
+        <button type="button" class="popup-btn popup-delete" (click)="confirmDelete()">
+          Delete
+        </button>
+      </div>
+    </div>
+  </ng-template>
+</ion-modal>

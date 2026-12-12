@@ -1,6 +1,6 @@
 
 import { Component, CUSTOM_ELEMENTS_SCHEMA, inject } from '@angular/core';
-import type { OnInit } from '@angular/core';
+import type { AfterViewInit } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
 
@@ -12,11 +12,11 @@ import { SQLiteService } from './services/sqlite';
   imports: [IonApp, IonRouterOutlet],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements AfterViewInit {
   isWeb = Capacitor.getPlatform() === 'web';
   private readonly sqliteService = inject(SQLiteService);
 
-  async ngOnInit(): Promise<void> {
+  async ngAfterViewInit(): Promise<void> {
     try {
       await this.sqliteService.initialize();
       console.log('SQLite database initialized successfully');

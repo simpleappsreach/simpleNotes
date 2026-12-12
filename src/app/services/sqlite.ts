@@ -12,6 +12,7 @@ export type NoteType = 'text' | 'list' | 'checklist';
 export interface NoteItem {
   id?: number;
   text: string;
+  description?: string;
   checked?: boolean;
   position?: number;
 }
@@ -23,6 +24,7 @@ export interface Note {
   content?: string;
   items?: NoteItem[];
   pinned?: boolean;
+  bookmarked?: boolean;
   archived?: boolean;
   reminderAt?: string | null;
   createdAt?: string;
@@ -41,6 +43,7 @@ export class SQLiteService {
 
   private isInitialized = false;
   private initializationPromise?: Promise<void>;
+  private lastGeneratedNoteId = 0;
 
   constructor() {
     this.sqlite = new SQLiteConnection(CapacitorSQLite);
@@ -107,11 +110,12 @@ export class SQLiteService {
     // Create tables
     await this.db.execute(`
       CREATE TABLE IF NOT EXISTS notes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
         type TEXT NOT NULL,
         content TEXT DEFAULT '',
         pinned INTEGER NOT NULL DEFAULT 0,
+        bookmarked INTEGER NOT NULL DEFAULT 0,
         archived INTEGER NOT NULL DEFAULT 0,
         reminder_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL,
@@ -122,6 +126,7 @@ export class SQLiteService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         note_id INTEGER NOT NULL,
         text TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
         checked INTEGER NOT NULL DEFAULT 0,
         position INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (note_id)
@@ -129,6 +134,22 @@ export class SQLiteService {
           ON DELETE CASCADE
       );
     `);
+
+    // Preserve existing notes while adding bookmark support.
+    const noteColumns = await this.db.query('PRAGMA table_info(notes)');
+    if (!noteColumns.values?.some((column) => column['name'] === 'bookmarked')) {
+      await this.db.execute(
+        'ALTER TABLE notes ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+
+    // Add the description column to databases created before descriptions were stored.
+    const itemColumns = await this.db.query('PRAGMA table_info(note_items)');
+    if (!itemColumns.values?.some((column) => column['name'] === 'description')) {
+      await this.db.execute(
+        "ALTER TABLE note_items ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+      );
+    }
 
     // Enable automatic deletion of a note's items
     await this.db.execute('PRAGMA foreign_keys = ON;');
@@ -147,30 +168,29 @@ export class SQLiteService {
     this.validateNote(note);
 
     const now = new Date().toISOString();
+    const noteId = await this.generateTimestampNoteId();
+    if (!Number.isSafeInteger(noteId) || noteId < 1) {
+      throw new Error('Unable to generate a valid timestamp ID for the note.');
+    }
 
     await this.db.run(
       `INSERT INTO notes
-        (title, type, content, pinned, archived,
+        (id, title, type, content, pinned, bookmarked, archived,
          reminder_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        noteId,
         note.title ?? '',
         note.type,
         note.content ?? '',
         note.pinned ? 1 : 0,
+        note.bookmarked ? 1 : 0,
         note.archived ? 1 : 0,
         note.reminderAt ?? null,
         now,
         now
       ]
     );
-
-    // Read the newly created ID
-    const idResult = await this.db.query(
-      'SELECT last_insert_rowid() AS id'
-    );
-
-    const noteId = Number(idResult.values?.[0]?.['id']);
 
     // Save list/checklist items
     if (note.type !== 'text' && note.items?.length) {
@@ -248,6 +268,7 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       type = ?,
       content = ?,
       pinned = ?,
+      bookmarked = ?,
       archived = ?,
       reminder_at = ?,
       updated_at = ?
@@ -257,6 +278,7 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       updated.type,
       updated.content ?? '',
       updated.pinned ? 1 : 0,
+      updated.bookmarked ? 1 : 0,
       updated.archived ? 1 : 0,
       updated.reminderAt ?? null,
       updated.updatedAt,
@@ -279,6 +301,29 @@ async update(id: number, data: Partial<Note>): Promise<void> {
 
   await this.saveIfWeb();
 }
+
+  async setBookmark(id: number, bookmarked: boolean): Promise<void> {
+    await this.initialize();
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new Error(`Invalid note ID for bookmark update: ${id}`);
+    }
+
+    const existing = await this.db.query(
+      'SELECT id FROM notes WHERE id = ?',
+      [id]
+    );
+    if (!existing.values?.length) {
+      throw new Error(`Note with ID ${id} was not found.`);
+    }
+
+    await this.db.run(
+      'UPDATE notes SET bookmarked = ? WHERE id = ?',
+      [bookmarked ? 1 : 0, id]
+    );
+
+    await this.saveIfWeb();
+  }
 
 
   // --------------------------------------------------
@@ -352,10 +397,11 @@ async update(id: number, data: Partial<Note>): Promise<void> {
 
     await this.db.run(
       `UPDATE note_items
-       SET text = ?, checked = ?, position = ?
+       SET text = ?, description = ?, checked = ?, position = ?
        WHERE id = ?`,
       [
         data.text ?? item['text'],
+        data.description ?? item['description'] ?? '',
         data.checked === undefined
           ? item['checked']
           : data.checked ? 1 : 0,
@@ -418,6 +464,23 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // PRIVATE HELPERS
   // --------------------------------------------------
 
+  private async generateTimestampNoteId(): Promise<number> {
+    let candidate = Math.max(Date.now(), this.lastGeneratedNoteId + 1);
+
+    while (true) {
+      this.lastGeneratedNoteId = candidate;
+      const result = await this.db.query(
+        'SELECT 1 FROM notes WHERE id = ?',
+        [candidate]
+      );
+      if (!result.values?.length) {
+        return candidate;
+      }
+
+      candidate = Math.max(Date.now(), candidate + 1);
+    }
+  }
+
   private async mapNote(row: any): Promise<Note> {
 
     const note: Note = {
@@ -426,6 +489,7 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       type: row['type'] as NoteType,
       content: row['content'] ?? '',
       pinned: Boolean(row['pinned']),
+      bookmarked: Boolean(row['bookmarked']),
       archived: Boolean(row['archived']),
       reminderAt: row['reminder_at'] ?? null,
       createdAt: row['created_at'],
@@ -444,6 +508,7 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       note.items = (result.values ?? []).map(item => ({
         id: Number(item['id']),
         text: item['text'],
+        description: item['description'] ?? '',
         checked: Boolean(item['checked']),
         position: Number(item['position'])
       }));
@@ -463,11 +528,12 @@ async update(id: number, data: Partial<Note>): Promise<void> {
 
       await this.db.run(
         `INSERT INTO note_items
-          (note_id, text, checked, position)
-         VALUES (?, ?, ?, ?)`,
+        (note_id, text, description, checked, position)
+       VALUES (?, ?, ?, ?, ?)`,
         [
           noteId,
           item.text,
+        item.description ?? '',
           item.checked ? 1 : 0,
           item.position ?? index
         ]
