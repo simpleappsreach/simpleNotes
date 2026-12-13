@@ -1,54 +1,61 @@
-<ion-content class="ion-padding home-content">
-  <header class="home-heading">
-    <div>
+<ion-content class="home-content">
+  <div class="home-shell">
+    <header class="home-heading">
+      @if (isSearchOpen) {
+      <button type="button" class="search-back" aria-label="Back to notes" (click)="toggleSearch()">
+        <ion-icon name="arrow-back"></ion-icon>
+      </button>
+      }
       <h1>My Notes</h1>
-      <p>All your thoughts in one place</p>
+      <button
+        type="button"
+        class="search-toggle"
+        [attr.aria-label]="isSearchOpen ? 'Clear search' : 'Search notes'"
+        (click)="toggleSearch()"
+      >
+        <ion-icon [class.close-icon]="isSearchOpen" [name]="isSearchOpen ? 'close' : 'search-outline'"></ion-icon>
+      </button>
+    </header>
+
+    @if (isSearchOpen) {
+    <div class="search-field">
+      <ion-icon class="search-leading-icon" name="search-outline"></ion-icon>
+      <input
+        class="search-input"
+        type="search"
+        [(ngModel)]="searchText"
+        (keydown.enter)="submitSearch($event)"
+        placeholder="Search all notes..."
+        aria-label="Search all notes"
+      />
+      <button type="button" class="search-submit" (click)="submitSearch($event)">
+        <ion-icon name="search-outline"></ion-icon>
+        <span>Search</span>
+      </button>
     </div>
-    <button
-      type="button"
-      class="search-toggle"
-      aria-label="Toggle note search"
-      (click)="toggleSearch()"
-    >
-      <ion-icon name="search-outline"></ion-icon>
+    } @if (!isSearchOpen) {
+    <button type="button" class="welcome-banner" (click)="openCreatePopup()">
+      <span class="welcome-title">Good things start with a note.</span>
+      <span class="welcome-description">Write it down. Don't forget it.</span>
     </button>
-  </header>
 
-  @if (isSearchOpen) {
-    <input
-      class="search-input"
-      type="search"
-      [(ngModel)]="searchText"
-      placeholder="Search notes"
-      aria-label="Search notes"
-    />
-  }
-
-  <section class="welcome-banner">
-    <h2>Good things start with a note.</h2>
-    <p>Write it down. Don't forget it.</p>
-  </section>
-
-  <section class="categories-section" aria-label="Note categories">
-    <h2>Categories</h2>
-    <div class="category-grid">
-      @for (category of categories; track category.type) {
-        <button
-          type="button"
-          [class]="`category-card ${category.color}`"
-          (click)="selectTab(category.type)"
-        >
+    <section class="categories-section" aria-label="Note categories">
+      <h2>Categories</h2>
+      <div class="category-grid">
+        @for (category of categories; track category.type) {
+        <button type="button" [class]="`category-card ${category.color}`" (click)="selectTab(category.type)">
           <ion-icon [name]="category.icon"></ion-icon>
           <strong>{{ getCategoryCount(category.type) }}</strong>
           <span>{{ category.title }}</span>
         </button>
-      }
-    </div>
-  </section>
-
-  <section class="notes-section">
-    <nav class="notes-tabs" aria-label="Notes views">
-      @for (tab of tabs; track tab.value) {
+        }
+      </div>
+    </section>
+    }
+    <section class="notes-section">
+      @if (!isSearchOpen) {
+      <nav #notesTabs class="notes-tabs" aria-label="Notes views">
+        @for (tab of tabs; track tab.value) {
         <button
           type="button"
           [class.active]="activeTab === tab.value"
@@ -57,15 +64,13 @@
         >
           {{ tab.label }}
         </button>
+        }
+      </nav>
       }
-    </nav>
 
-    <div class="saved-notes">
-      @for (note of visibleNotes; track note.id) {
-        <article
-          [class]="`saved-note ${note.type}`"
-          [class.bookmarked-note]="note.bookmarked"
-        >
+      <div class="saved-notes">
+        @for (note of visibleNotes; track note.id) {
+        <article class="saved-note">
           <button
             type="button"
             class="saved-note-content"
@@ -75,11 +80,15 @@
             <span class="saved-note-heading">
               <strong>{{ note.title }}</strong>
             </span>
-            <span class="note-preview">{{ getPreview(note) }}</span>
-            <time class="note-date">{{ formatUpdatedAt(note.updatedAt) }}</time>
+            @if (note.type === 'checklist') {
+            <span class="checklist-summary">{{ getChecklistProgressLabel(note) }}</span>
+            } @if (getPreview(note); as preview) { @if (preview) {
+            <span class="note-preview">{{ preview }}</span>
+            } }
+            <time class="note-date">{{ formatCreatedAt(note.createdAt) }}</time>
           </button>
           <div class="note-actions">
-            <span class="note-type">{{ getTypeLabel(note.type) }}</span>
+            <span [class]="`note-type ${note.type}`">{{ getTypeLabel(note.type) }}</span>
             <button
               type="button"
               class="bookmark-toggle"
@@ -92,21 +101,19 @@
             </button>
           </div>
         </article>
-      } @empty {
+        } @empty { @if (activeTab === 'all' && appliedSearchText) {
+        <p class="no-search-results">No items matched.</p>
+        } @else {
         <p class="empty-notes">
           {{ activeTab === 'bookmarks' ? 'No bookmarks yet.' : 'Your notes will appear here.' }}
         </p>
-      }
-    </div>
-  </section>
+        } }
+      </div>
+    </section>
+  </div>
 
   <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-    <button
-      type="button"
-      class="main-fab"
-      (click)="openCreatePopup()"
-      aria-label="Create a note"
-    >
+    <button type="button" class="main-fab" (click)="openCreatePopup()" aria-label="Create a note">
       <ion-icon name="add"></ion-icon>
       <span class="main-label">Add</span>
     </button>
@@ -118,7 +125,7 @@
         <h2 class="popup-title">New Note</h2>
 
         <div class="popup-field">
-          <label for="note-name-input" class="popup-label">Name</label>
+          <label for="note-name-input" class="popup-label">Title</label>
           <input
             id="note-name-input"
             name="noteName"
@@ -126,14 +133,14 @@
             class="popup-input"
             [(ngModel)]="noteName"
             (ngModelChange)="onNameChange()"
-            placeholder="Enter note name"
+            placeholder="Enter note title"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"
             required
           />
           @if (isNameError) {
-            <p class="popup-error">Required</p>
+          <p class="popup-error">Required</p>
           }
         </div>
 
@@ -154,29 +161,29 @@
             </button>
 
             @if (isTypeDropdownOpen) {
-              <ul class="dropdown-list" role="listbox" aria-labelledby="note-type-label">
-                @for (option of options; track option.type) {
-                  <li>
-                    <button
-                      type="button"
-                      class="dropdown-option"
-                      [class.active]="option.type === selectedType"
-                      role="option"
-                      [attr.aria-selected]="option.type === selectedType"
-                      (click)="selectType(option)"
-                    >
-                      <span>{{ option.name }}</span>
-                    </button>
-                  </li>
-                }
-              </ul>
+            <ul class="dropdown-list" role="listbox" aria-labelledby="note-type-label">
+              @for (option of options; track option.type) {
+              <li>
+                <button
+                  type="button"
+                  class="dropdown-option"
+                  [class.active]="option.type === selectedType"
+                  role="option"
+                  [attr.aria-selected]="option.type === selectedType"
+                  (click)="selectType(option)"
+                >
+                  <span>{{ option.name }}</span>
+                </button>
+              </li>
+              }
+            </ul>
             }
           </div>
         </div>
 
         <div class="popup-actions">
           <button type="button" class="popup-btn popup-cancel" (click)="closeCreatePopup()">Cancel</button>
-          <button type="submit" class="popup-btn popup-ok">OK</button>
+          <button type="submit" class="popup-btn popup-ok">Save</button>
         </div>
       </form>
     </ng-template>

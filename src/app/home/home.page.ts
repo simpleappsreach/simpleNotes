@@ -1,19 +1,23 @@
-import { ChangeDetectorRef, Component, ViewChild, inject } from '@angular/core';
-import type { OnDestroy, OnInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  HostListener,
+  ViewChild,
+  inject,
+  type ElementRef,
+  type OnDestroy,
+  type OnInit,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router } from '@angular/router';
-import {
-  AlertController,
-  IonContent,
-  IonFab,
-  IonIcon,
-  IonModal,
-} from '@ionic/angular';
+import { AlertController, IonContent, IonFab, IonIcon, IonModal } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
   add,
+  arrowBack,
   checkboxOutline,
   chevronDown,
+  close,
   documentTextOutline,
   listOutline,
   searchOutline,
@@ -41,6 +45,7 @@ type NotesTab = 'all' | 'bookmarks' | NoteType;
 })
 export class HomePage implements OnInit, OnDestroy {
   @ViewChild('createModal') createModal?: IonModal;
+  @ViewChild('notesTabs') private notesTabs?: ElementRef<HTMLElement>;
 
   private readonly router = inject(Router);
   private readonly sqlite = inject(SQLiteService);
@@ -53,6 +58,7 @@ export class HomePage implements OnInit, OnDestroy {
   notes: Note[] = [];
   activeTab: NotesTab = 'all';
   searchText = '';
+  appliedSearchText = '';
   isSearchOpen = false;
   noteName = '';
   selectedType: NoteType = 'text';
@@ -69,7 +75,7 @@ export class HomePage implements OnInit, OnDestroy {
   readonly categories = [
     { title: 'Text', type: 'text', icon: 'document-text-outline', color: 'text' },
     { title: 'Lists', type: 'list', icon: 'list-outline', color: 'list' },
-    { title: 'Tasks', type: 'checklist', icon: 'checkbox-outline', color: 'task' },
+    { title: 'Checklists', type: 'checklist', icon: 'checkbox-outline', color: 'checklist' },
   ] as const;
 
   readonly tabs: readonly { label: string; value: NotesTab }[] = [
@@ -83,8 +89,10 @@ export class HomePage implements OnInit, OnDestroy {
   constructor() {
     addIcons({
       add,
+      arrowBack,
       checkboxOutline,
       chevronDown,
+      close,
       documentTextOutline,
       listOutline,
       searchOutline,
@@ -109,6 +117,11 @@ export class HomePage implements OnInit, OnDestroy {
     void this.loadNotes();
   }
 
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.scrollActiveTabIntoView('auto');
+  }
+
   ngOnDestroy(): void {
     this.navigationSubscription?.unsubscribe();
   }
@@ -120,19 +133,11 @@ export class HomePage implements OnInit, OnDestroy {
         : this.activeTab === 'all'
           ? this.notes
           : this.notes.filter((note) => note.type === this.activeTab);
-    const query = this.searchText.trim().toLowerCase();
+    const query = this.appliedSearchText.toLowerCase();
 
     return [...notes]
-      .sort(
-        (a, b) =>
-          Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''),
-      )
-      .filter(
-        (note) =>
-          !query ||
-          note.title.toLowerCase().includes(query) ||
-          this.getPreview(note).toLowerCase().includes(query),
-      );
+      .sort((a, b) => Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? ''))
+      .filter((note) => !query || this.getSearchableText(note).includes(query));
   }
 
   async openCreatePopup(): Promise<void> {
@@ -185,10 +190,12 @@ export class HomePage implements OnInit, OnDestroy {
     }
 
     this.isNameError = false;
+    this.isSearchOpen = false;
+    this.resetSearch();
     this.isTypeDropdownOpen = false;
     await this.createModal?.dismiss();
     await this.router.navigate(['/add-edit-item', this.selectedType], {
-      queryParams: { name: trimmedName },
+      queryParams: { name: trimmedName, draftId: Date.now().toString() },
     });
   }
 
@@ -236,9 +243,7 @@ export class HomePage implements OnInit, OnDestroy {
     const bookmarked = !note.bookmarked;
     try {
       await this.sqlite.setBookmark(noteId, bookmarked);
-      this.notes = this.notes.map((savedNote) =>
-        savedNote.id === noteId ? { ...savedNote, bookmarked } : savedNote,
-      );
+      this.notes = this.notes.map((savedNote) => (savedNote.id === noteId ? { ...savedNote, bookmarked } : savedNote));
       this.changeDetector.markForCheck();
     } catch (error) {
       console.error('Unable to update note bookmark:', error);
@@ -250,28 +255,44 @@ export class HomePage implements OnInit, OnDestroy {
 
   getPreview(note: Note): string {
     if (note.type === 'text') {
-      return note.content?.trim() || 'No text';
+      return note.content?.trim() ?? '';
+    }
+    if (note.type === 'checklist') {
+      return '';
     }
     return (
       note.items
         ?.map((item) => item.text.trim())
         .filter(Boolean)
-        .join(' · ') || `${note.items?.length ?? 0} items`
+        .join(' · ') ?? ''
     );
+  }
+
+  private getSearchableText(note: Note): string {
+    return [
+      note.title,
+      note.content ?? '',
+      ...(note.items ?? []).flatMap((item) => [item.text, item.description ?? '']),
+    ]
+      .join(' ')
+      .toLowerCase();
   }
 
   getCategoryCount(type: NoteType): string {
-    return String(this.notes.filter((note) => note.type === type).length).padStart(
-      2,
-      '0',
-    );
+    return String(this.notes.filter((note) => note.type === type).length).padStart(2, '0');
   }
 
   getTypeLabel(type: NoteType): string {
-    return type === 'checklist' ? 'Task' : type === 'list' ? 'List' : 'Text';
+    return type === 'checklist' ? 'Checklist' : type === 'list' ? 'List' : 'Text';
   }
 
-  formatUpdatedAt(value?: string): string {
+  getChecklistProgressLabel(note: Note): string {
+    const items = (note.items ?? []).filter((item) => item.text.trim());
+    const completed = items.filter((item) => item.checked).length;
+    return `${completed} of ${items.length} completed`;
+  }
+
+  formatCreatedAt(value?: string): string {
     if (!value) {
       return '';
     }
@@ -303,13 +324,50 @@ export class HomePage implements OnInit, OnDestroy {
 
   selectTab(tab: NotesTab): void {
     this.activeTab = tab;
+    this.scrollActiveTabIntoView('smooth');
   }
 
   toggleSearch(): void {
     this.isSearchOpen = !this.isSearchOpen;
-    if (!this.isSearchOpen) {
-      this.searchText = '';
-    }
+    this.resetSearch();
+  }
+
+  submitSearch(event: Event): void {
+    event.preventDefault();
+    this.appliedSearchText = this.searchText.trim();
+    this.activeTab = 'all';
+    this.scrollActiveTabIntoView('smooth');
+  }
+
+  private resetSearch(): void {
+    this.searchText = '';
+    this.appliedSearchText = '';
+    this.activeTab = 'all';
+    this.scrollActiveTabIntoView('smooth');
+  }
+
+  private scrollActiveTabIntoView(behavior: ScrollBehavior): void {
+    requestAnimationFrame(() => {
+      const container = this.notesTabs?.nativeElement;
+      const activeTab = container?.querySelector<HTMLButtonElement>('.active');
+      if (!container || !activeTab) {
+        return;
+      }
+
+      const containerBounds = container.getBoundingClientRect();
+      const tabBounds = activeTab.getBoundingClientRect();
+      let scrollLeft = container.scrollLeft;
+
+      if (tabBounds.left < containerBounds.left) {
+        scrollLeft -= containerBounds.left - tabBounds.left;
+      } else if (tabBounds.right > containerBounds.right) {
+        scrollLeft += tabBounds.right - containerBounds.right;
+      } else {
+        return;
+      }
+
+      container.scrollTo({ left: scrollLeft, behavior });
+    });
   }
 
   private async showError(message: string): Promise<void> {

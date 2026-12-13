@@ -7,6 +7,17 @@
     </ion-buttons>
     <ion-title>{{ pageTitle }}</ion-title>
     <ion-buttons slot="end">
+      @if (saveStatus !== 'idle') {
+        <span
+          class="save-status"
+          [class.saving]="saveStatus === 'saving'"
+          [class.saved]="saveStatus === 'saved'"
+          [class.save-error]="saveStatus === 'error'"
+          aria-live="polite"
+        >
+          {{ saveStatusLabel }}
+        </span>
+      }
       <ion-button color="danger" aria-label="Delete item" (click)="openDeletePopup()">
         <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
       </ion-button>
@@ -15,177 +26,144 @@
 </ion-header>
 
 <ion-content
-  class="ion-padding editor-content"
+  class="editor-content"
   [class.text-type]="noteType === 'text'"
   [class.list-type]="noteType === 'list'"
   [class.checklist-type]="noteType === 'checklist'"
 >
   <div class="editor-surface">
-  @if (noteType === 'text') {
-  <section class="note-section text-section">
-    <textarea
-      class="text-editor"
-      [(ngModel)]="noteText"
-      (ngModelChange)="onNoteChange()"
-      placeholder="Start typing your note..."
-      aria-label="Note text"
-    ></textarea>
-  </section>
-  }
+    <label class="title-field">
+      <span class="field-label">TITLE</span>
+      <input
+        type="text"
+        [(ngModel)]="noteName"
+        (ngModelChange)="onNoteChange()"
+        placeholder="Untitled"
+        aria-label="Note title"
+      />
+    </label>
 
-  @if (noteType === 'list') {
-  <section class="note-section table-section">
-    @if (hasListItems) {
-    <table class="items-table list-table">
-      <thead>
-        <tr>
-          <th scope="col">Item</th>
-          <th scope="col">Description</th>
-          <th scope="col" class="action-col">Delete</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of listItems; track row) {
-        <tr>
-          <td class="input-cell">
-            <input
-              type="text"
-              class="cell-input"
-              [(ngModel)]="row.item"
-              (ngModelChange)="onNoteChange()"
-              placeholder="Item"
-              aria-label="List item"
-            />
-          </td>
-          <td class="input-cell">
-            <input
-              type="text"
-              class="cell-input"
-              [(ngModel)]="row.description"
-              (ngModelChange)="onNoteChange()"
-              placeholder="Description"
-              aria-label="List item description"
-            />
-          </td>
-          <td class="action-col">
-            <button
-              type="button"
-              class="delete-btn"
-              (click)="removeListItem(row)"
-              aria-label="Delete item"
-            >
-              <ion-icon name="trash-outline"></ion-icon>
-            </button>
-          </td>
-        </tr>
-        }
-      </tbody>
-    </table>
+    @if (noteType === 'text') {
+      <section class="note-section text-section">
+        <div class="section-heading">
+          <h2>YOUR NOTE</h2>
+          <span class="type-badge">
+            <ion-icon name="document-text-outline"></ion-icon>
+            Text
+          </span>
+        </div>
+        <textarea
+          class="text-editor"
+          [(ngModel)]="noteText"
+          (ngModelChange)="onNoteChange()"
+          placeholder="Start typing your note..."
+          aria-label="Note text"
+        ></textarea>
+      </section>
     }
 
-    <button type="button" class="add-row-btn" [disabled]="isAddListDisabled" (click)="addListItem()">
-      <ion-icon name="add"></ion-icon>
-      <span>Add Item</span>
-    </button>
-  </section>
-  }
+    @if (noteType === 'list') {
+      <section class="note-section collection-section">
+        <div class="section-heading">
+          <h2>List Items</h2>
+          <span class="count-badge">{{ listItemCount }}</span>
+        </div>
+        <ion-progress-bar class="section-progress" [value]="listProgress"></ion-progress-bar>
 
-  @if (noteType === 'checklist') {
-  <section class="note-section table-section">
-    @if (hasChecklistItems) {
-    <table class="items-table checklist-table">
-      <thead>
-        <tr>
-          <th scope="col" class="check-col">Check</th>
-          <th scope="col">Todo</th>
-          <th scope="col">Description</th>
-          <th scope="col" class="action-col">Delete</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of checklistItems; track row) {
-        <tr
-          class="checklist-row"
-          [class.selected-row]="row.checked"
-          tabindex="0"
-          (click)="toggleChecklistItem(row)"
-          (keydown.enter)="toggleChecklistItem(row)"
-        >
-          <td class="check-col">
-            <input
-              type="checkbox"
-              class="row-checkbox"
-              [(ngModel)]="row.checked"
-              (ngModelChange)="onNoteChange()"
-              (click)="$event.stopPropagation()"
-              (keydown)="$event.stopPropagation()"
-              aria-label="Select checklist item"
-            />
-          </td>
-          <td class="input-cell">
-            <input
-              type="text"
-              class="cell-input"
-              [(ngModel)]="row.item"
-              (ngModelChange)="onNoteChange()"
-              (click)="$event.stopPropagation()"
-              (keydown)="$event.stopPropagation()"
-              placeholder="Todo"
-              aria-label="Checklist todo"
-            />
-          </td>
-          <td class="input-cell">
-            <input
-              type="text"
-              class="cell-input"
-              [(ngModel)]="row.description"
-              (ngModelChange)="onNoteChange()"
-              (click)="$event.stopPropagation()"
-              (keydown)="$event.stopPropagation()"
-              placeholder="Description"
-              aria-label="Checklist item description"
-            />
-          </td>
-          <td class="action-col">
-            <button
-              type="button"
-              class="delete-btn"
-              (click)="$event.stopPropagation(); removeChecklistItem(row)"
-              (keydown)="$event.stopPropagation()"
-              aria-label="Delete checklist item"
-            >
-              <ion-icon name="trash-outline"></ion-icon>
-            </button>
-          </td>
-        </tr>
-        }
-      </tbody>
-    </table>
+        <div class="item-list">
+          @for (row of listItems; track row; let index = $index) {
+            <div class="item-row">
+              <span class="item-number">{{ index + 1 }}</span>
+              <textarea
+                class="item-input"
+                rows="1"
+                [(ngModel)]="row.item"
+                (ngModelChange)="onNoteChange()"
+                (input)="resizeItemTextarea($event)"
+                placeholder="Add an item..."
+                [attr.aria-label]="'List item ' + (index + 1)"
+              ></textarea>
+              <button
+                type="button"
+                class="delete-btn"
+                (click)="requestDeleteListItem(row)"
+                [attr.aria-label]="'Delete list item ' + (index + 1)"
+              >
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+          }
+        </div>
+
+        <button type="button" class="add-row-btn" [disabled]="isAddListDisabled" (click)="addListItem()">
+          <ion-icon name="add"></ion-icon>
+          <span>Add another item</span>
+        </button>
+      </section>
     }
 
-    <button type="button" class="add-row-btn" [disabled]="isAddChecklistDisabled" (click)="addChecklistItem()">
-      <ion-icon name="add"></ion-icon>
-      <span>Add Item</span>
-    </button>
-  </section>
-  }
+    @if (noteType === 'checklist') {
+      <section class="note-section collection-section">
+        <div class="section-heading">
+          <h2>Checklist</h2>
+          <span class="count-badge">{{ completedChecklistCount }}/{{ checklistTotal }}</span>
+        </div>
+        <ion-progress-bar class="section-progress" [value]="checklistProgress"></ion-progress-bar>
+
+        <div class="item-list">
+          @for (row of checklistItems; track row; let index = $index) {
+            <div class="item-row checklist-row" [class.completed]="row.checked">
+              <button
+                type="button"
+                class="check-toggle"
+                (click)="toggleChecklistItem(row)"
+                [attr.aria-label]="row.checked ? 'Mark item incomplete' : 'Mark item complete'"
+              >
+                <ion-icon [name]="row.checked ? 'checkmark-circle' : 'ellipse-outline'"></ion-icon>
+              </button>
+              <textarea
+                class="item-input"
+                rows="1"
+                [(ngModel)]="row.item"
+                (ngModelChange)="onNoteChange()"
+                (input)="resizeItemTextarea($event)"
+                placeholder="Add a checklist item..."
+                [attr.aria-label]="'Checklist item ' + (index + 1)"
+              ></textarea>
+              <button
+                type="button"
+                class="delete-btn"
+                (click)="requestDeleteChecklistItem(row)"
+                [attr.aria-label]="'Delete checklist item ' + (index + 1)"
+              >
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+          }
+        </div>
+
+        <div class="checklist-actions">
+          <button type="button" class="add-row-btn" [disabled]="isAddChecklistDisabled" (click)="addChecklistItem()">
+            <ion-icon name="add"></ion-icon>
+            <span>Add another task</span>
+          </button>
+          @if (completedChecklistCount > 0) {
+            <button type="button" class="clear-completed-btn" (click)="requestClearCompleted()">Clear completed</button>
+          }
+        </div>
+      </section>
+    }
   </div>
 </ion-content>
 
 <ion-modal #deleteModal class="create-note-modal delete-note-modal">
   <ng-template>
     <div class="popup-container">
-      <h2 class="popup-title">Delete item?</h2>
-      <p class="delete-confirm-copy">
-        Delete item "{{ noteName }}"? This cannot be undone.
-      </p>
+      <h2 class="popup-title">Confirm deletion</h2>
+      <p class="delete-confirm-copy">Are you sure you want to delete this? This action cannot be undone.</p>
       <div class="popup-actions">
-        <button type="button" class="popup-btn popup-cancel" (click)="cancelDelete()">
-          Cancel
-        </button>
-        <button type="button" class="popup-btn popup-delete" (click)="confirmDelete()">
-          Delete
-        </button>
+        <button type="button" class="popup-btn popup-cancel" (click)="cancelDelete()">Cancel</button>
+        <button type="button" class="popup-btn popup-delete" (click)="confirmDelete()">Delete</button>
       </div>
     </div>
   </ng-template>
