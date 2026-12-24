@@ -7,14 +7,21 @@
       </button>
       }
       <h1>My Notes</h1>
-      <button
-        type="button"
-        class="search-toggle"
-        [attr.aria-label]="isSearchOpen ? 'Clear search' : 'Search notes'"
-        (click)="toggleSearch()"
-      >
-        <ion-icon [class.close-icon]="isSearchOpen" [name]="isSearchOpen ? 'close' : 'search-outline'"></ion-icon>
-      </button>
+      <div class="home-heading-actions">
+        <button
+          type="button"
+          class="search-toggle"
+          [attr.aria-label]="isSearchOpen ? 'Clear search' : 'Search notes'"
+          (click)="toggleSearch()"
+        >
+          <ion-icon [class.close-icon]="isSearchOpen" [name]="isSearchOpen ? 'close' : 'search'"></ion-icon>
+        </button>
+        @if (!isSearchOpen) {
+        <button type="button" class="download-toggle" aria-label="Download notes as PDF" (click)="openDownloadPopup()">
+          <ion-icon name="download"></ion-icon>
+        </button>
+        }
+      </div>
     </header>
 
     @if (isSearchOpen) {
@@ -102,7 +109,7 @@
           </div>
         </article>
         } @empty { @if (activeTab === 'all' && appliedSearchText) {
-        <p class="no-search-results">No items matched.</p>
+        <p class="no-search-results">No notes found.</p>
         } @else {
         <p class="empty-notes">
           {{ activeTab === 'bookmarks' ? 'No bookmarks yet.' : 'Your notes will appear here.' }}
@@ -119,7 +126,7 @@
     </button>
   </ion-fab>
 
-  <ion-modal #createModal class="create-note-modal">
+  <ion-modal #createModal class="create-note-modal home-popup">
     <ng-template>
       <form class="popup-container" novalidate (ngSubmit)="confirmCreate()">
         <h2 class="popup-title">New Note</h2>
@@ -140,7 +147,7 @@
             required
           />
           @if (isNameError) {
-          <p class="popup-error">Required</p>
+          <p class="popup-error">Please enter a title.</p>
           }
         </div>
 
@@ -183,9 +190,98 @@
 
         <div class="popup-actions">
           <button type="button" class="popup-btn popup-cancel" (click)="closeCreatePopup()">Cancel</button>
-          <button type="submit" class="popup-btn popup-ok">Save</button>
+          <button type="submit" class="popup-btn popup-ok" [disabled]="isCreatingNote">
+            {{ isCreatingNote ? 'Opening...' : 'Save' }}
+          </button>
         </div>
       </form>
+    </ng-template>
+  </ion-modal>
+
+  <ion-modal #downloadModal class="create-note-modal home-popup download-note-modal">
+    <ng-template>
+      <form class="popup-container" novalidate (ngSubmit)="confirmDownload()">
+        <h2 class="popup-title">Download Notes as PDF</h2>
+
+        <div class="popup-field">
+          <label for="pdf-name-input" class="popup-label">PDF name</label>
+          <input
+            id="pdf-name-input"
+            name="pdfName"
+            type="text"
+            class="popup-input"
+            [(ngModel)]="pdfName"
+            (ngModelChange)="onPdfNameChange()"
+            placeholder="Enter PDF name"
+            autocomplete="off"
+            required
+          />
+          @if (isPdfNameError) {
+          <p class="popup-error">Please enter a PDF name.</p>
+          }
+        </div>
+
+        <div class="popup-field">
+          <span id="pdf-category-label" class="popup-label">Category</span>
+          <div class="dropdown-wrapper">
+            <button
+              type="button"
+              class="dropdown-trigger"
+              [class.open]="isPdfCategoryDropdownOpen"
+              aria-labelledby="pdf-category-label"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="isPdfCategoryDropdownOpen"
+              (click)="togglePdfCategoryDropdown()"
+            >
+              <span>{{ pdfCategory }}</span>
+              <ion-icon name="chevron-down" class="dropdown-arrow"></ion-icon>
+            </button>
+
+            @if (isPdfCategoryDropdownOpen) {
+            <ul class="dropdown-list" role="listbox" aria-labelledby="pdf-category-label">
+              @for (option of pdfCategoryOptions; track option) {
+              <li>
+                <button
+                  type="button"
+                  class="dropdown-option"
+                  [class.active]="option === pdfCategory"
+                  role="option"
+                  [attr.aria-selected]="option === pdfCategory"
+                  (click)="selectPdfCategory(option)"
+                >
+                  <span>{{ option }}</span>
+                </button>
+              </li>
+              }
+            </ul>
+            }
+          </div>
+        </div>
+
+        <label class="download-delete-option">
+          <input type="checkbox" name="deleteAfterDownload" [(ngModel)]="deleteAfterDownload" />
+          <span>Delete selected notes after PDF download</span>
+        </label>
+
+        <div class="popup-actions">
+          <button type="button" class="popup-btn popup-cancel" (click)="closeDownloadPopup()">Cancel</button>
+          <button type="submit" class="popup-btn popup-ok" [disabled]="isPdfExporting">
+            {{ isPdfExporting ? 'Preparing...' : 'Download' }}
+          </button>
+        </div>
+      </form>
+    </ng-template>
+  </ion-modal>
+
+  <ion-modal #pdfResultModal class="create-note-modal home-popup">
+    <ng-template>
+      <div class="popup-container">
+        <h2 class="popup-title">{{ pdfResultTitle }}</h2>
+        <p class="popup-copy">{{ pdfResultMessage }}</p>
+        <div class="popup-actions">
+          <button type="button" class="popup-btn popup-ok" (click)="closePdfResult()">OK</button>
+        </div>
+      </div>
     </ng-template>
   </ion-modal>
 </ion-content>

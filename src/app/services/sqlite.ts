@@ -1,11 +1,7 @@
-
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import {
-  CapacitorSQLite,
-  SQLiteConnection,
-} from '@capacitor-community/sqlite';
-import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
+import type { SQLiteDBConnection, capSQLiteSet } from '@capacitor-community/sqlite';
 
 export type NoteType = 'text' | 'list' | 'checklist';
 
@@ -32,10 +28,9 @@ export interface Note {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class SQLiteService {
-
   private readonly DB_NAME = 'notesDB';
 
   private sqlite: SQLiteConnection;
@@ -54,7 +49,6 @@ export class SQLiteService {
   // --------------------------------------------------
 
   async initialize(): Promise<void> {
-
     if (this.isInitialized) {
       return;
     }
@@ -74,7 +68,6 @@ export class SQLiteService {
   }
 
   private async initializeDatabase(): Promise<void> {
-
     const platform = Capacitor.getPlatform();
 
     // Initialize browser database storage
@@ -85,24 +78,12 @@ export class SQLiteService {
 
     // Reuse an existing connection or create one
     const consistency = await this.sqlite.checkConnectionsConsistency();
-    const connectionExists = await this.sqlite.isConnection(
-      this.DB_NAME,
-      false
-    );
+    const connectionExists = await this.sqlite.isConnection(this.DB_NAME, false);
 
     if (consistency.result && connectionExists.result) {
-      this.db = await this.sqlite.retrieveConnection(
-        this.DB_NAME,
-        false
-      );
+      this.db = await this.sqlite.retrieveConnection(this.DB_NAME, false);
     } else {
-      this.db = await this.sqlite.createConnection(
-        this.DB_NAME,
-        false,
-        'no-encryption',
-        1,
-        false
-      );
+      this.db = await this.sqlite.createConnection(this.DB_NAME, false, 'no-encryption', 1, false);
     }
 
     await this.db.open();
@@ -138,17 +119,13 @@ export class SQLiteService {
     // Preserve existing notes while adding bookmark support.
     const noteColumns = await this.db.query('PRAGMA table_info(notes)');
     if (!noteColumns.values?.some((column) => column['name'] === 'bookmarked')) {
-      await this.db.execute(
-        'ALTER TABLE notes ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0',
-      );
+      await this.db.execute('ALTER TABLE notes ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0');
     }
 
     // Add the description column to databases created before descriptions were stored.
     const itemColumns = await this.db.query('PRAGMA table_info(note_items)');
     if (!itemColumns.values?.some((column) => column['name'] === 'description')) {
-      await this.db.execute(
-        "ALTER TABLE note_items ADD COLUMN description TEXT NOT NULL DEFAULT ''",
-      );
+      await this.db.execute("ALTER TABLE note_items ADD COLUMN description TEXT NOT NULL DEFAULT ''");
     }
 
     // Enable automatic deletion of a note's items
@@ -162,7 +139,6 @@ export class SQLiteService {
   // --------------------------------------------------
 
   async create(note: Note): Promise<number> {
-
     await this.initialize();
 
     this.validateNote(note);
@@ -173,29 +149,30 @@ export class SQLiteService {
       throw new Error('Unable to generate a valid timestamp ID for the note.');
     }
 
-    await this.db.run(
-      `INSERT INTO notes
-        (id, title, type, content, pinned, bookmarked, archived,
-         reminder_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        noteId,
-        note.title ?? '',
-        note.type,
-        note.content ?? '',
-        note.pinned ? 1 : 0,
-        note.bookmarked ? 1 : 0,
-        note.archived ? 1 : 0,
-        note.reminderAt ?? null,
-        now,
-        now
-      ]
-    );
-
-    // Save list/checklist items
+    const operations: capSQLiteSet[] = [
+      {
+        statement: `INSERT INTO notes
+          (id, title, type, content, pinned, bookmarked, archived,
+           reminder_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        values: [
+          noteId,
+          note.title ?? '',
+          note.type,
+          note.content ?? '',
+          note.pinned ? 1 : 0,
+          note.bookmarked ? 1 : 0,
+          note.archived ? 1 : 0,
+          note.reminderAt ?? null,
+          now,
+          now,
+        ],
+      },
+    ];
     if (note.type !== 'text' && note.items?.length) {
-      await this.insertItems(noteId, note.items);
+      operations.push(...this.getItemInsertOperations(noteId, note.items));
     }
+    await this.db.executeSet(operations, true);
 
     await this.saveIfWeb();
 
@@ -209,98 +186,94 @@ export class SQLiteService {
   async read(id: number): Promise<Note | null>;
   async read(): Promise<Note[]>;
   async read(id?: number): Promise<Note | Note[] | null> {
-
     await this.initialize();
 
-    let result;
+    const where = id === undefined ? '' : 'WHERE notes.id = ?';
+    const order =
+      id === undefined
+        ? 'notes.pinned DESC, notes.updated_at DESC, item.position ASC, item.id ASC'
+        : 'item.position ASC, item.id ASC';
+    const result = await this.db.query(
+      `SELECT notes.*,
+              item.id AS item_id,
+              item.text AS item_text,
+              item.description AS item_description,
+              item.checked AS item_checked,
+              item.position AS item_position
+       FROM notes
+       LEFT JOIN note_items item ON item.note_id = notes.id
+       ${where}
+       ORDER BY ${order}`,
+      id === undefined ? [] : [id],
+    );
 
-    if (id !== undefined) {
-      result = await this.db.query(
-        'SELECT * FROM notes WHERE id = ?',
-        [id]
-      );
-    } else {
-      result = await this.db.query(`
-        SELECT * FROM notes
-        ORDER BY pinned DESC, updated_at DESC
-      `);
-    }
-
-    const rows = result.values ?? [];
-
-    const notes: Note[] = [];
-
-    for (const row of rows) {
-      const note = await this.mapNote(row);
-      notes.push(note);
-    }
-
-    return id !== undefined ? (notes[0] ?? null) : notes;
+    const notes = this.mapNoteRows(result.values ?? []);
+    return id === undefined ? notes : (notes[0] ?? null);
   }
 
   // --------------------------------------------------
   // UPDATE NOTE
   // --------------------------------------------------
 
-  
-async update(id: number, data: Partial<Note>): Promise<void> {
+  async update(id: number, data: Partial<Note>): Promise<void> {
+    await this.initialize();
 
-  await this.initialize();
+    const existing = await this.read(id);
 
-  const existing = await this.read(id);
-
-  if (!existing) {
-    throw new Error(`Note with ID ${id} was not found.`);
-  }
-
-  const updated: Note = {
-    ...existing,
-    ...data,
-    id,
-    updatedAt: new Date().toISOString()
-  };
-
-  this.validateNote(updated);
-
-  await this.db.run(
-    `UPDATE notes SET
-      title = ?,
-      type = ?,
-      content = ?,
-      pinned = ?,
-      bookmarked = ?,
-      archived = ?,
-      reminder_at = ?,
-      updated_at = ?
-     WHERE id = ?`,
-    [
-      updated.title ?? '',
-      updated.type,
-      updated.content ?? '',
-      updated.pinned ? 1 : 0,
-      updated.bookmarked ? 1 : 0,
-      updated.archived ? 1 : 0,
-      updated.reminderAt ?? null,
-      updated.updatedAt,
-      id
-    ]
-  );
-
-  // Replace items only when supplied or when changing note type
-  if (data.items !== undefined || data.type !== undefined) {
-
-    await this.db.run(
-      'DELETE FROM note_items WHERE note_id = ?',
-      [id]
-    );
-
-    if (updated.type !== 'text' && updated.items?.length) {
-      await this.insertItems(id, updated.items);
+    if (!existing) {
+      throw new Error(`Note with ID ${id} was not found.`);
     }
-  }
 
-  await this.saveIfWeb();
-}
+    const updated: Note = {
+      ...existing,
+      ...data,
+      id,
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.validateNote(updated);
+
+    const operations: capSQLiteSet[] = [
+      {
+        statement: `UPDATE notes SET
+        title = ?,
+        type = ?,
+        content = ?,
+        pinned = ?,
+        bookmarked = ?,
+        archived = ?,
+        reminder_at = ?,
+        updated_at = ?
+       WHERE id = ?`,
+        values: [
+          updated.title ?? '',
+          updated.type,
+          updated.content ?? '',
+          updated.pinned ? 1 : 0,
+          updated.bookmarked ? 1 : 0,
+          updated.archived ? 1 : 0,
+          updated.reminderAt ?? null,
+          updated.updatedAt,
+          id,
+        ],
+      },
+    ];
+
+    // Replace items only when supplied or when changing note type
+    if (data.items !== undefined || data.type !== undefined) {
+      operations.push({
+        statement: 'DELETE FROM note_items WHERE note_id = ?',
+        values: [id],
+      });
+
+      if (updated.type !== 'text' && updated.items?.length) {
+        operations.push(...this.getItemInsertOperations(id, updated.items));
+      }
+    }
+
+    await this.db.executeSet(operations, true);
+    await this.saveIfWeb();
+  }
 
   async setBookmark(id: number, bookmarked: boolean): Promise<void> {
     await this.initialize();
@@ -309,36 +282,51 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       throw new Error(`Invalid note ID for bookmark update: ${id}`);
     }
 
-    const existing = await this.db.query(
-      'SELECT id FROM notes WHERE id = ?',
-      [id]
-    );
+    const existing = await this.db.query('SELECT id FROM notes WHERE id = ?', [id]);
     if (!existing.values?.length) {
       throw new Error(`Note with ID ${id} was not found.`);
     }
 
-    await this.db.run(
-      'UPDATE notes SET bookmarked = ? WHERE id = ?',
-      [bookmarked ? 1 : 0, id]
-    );
+    await this.db.run('UPDATE notes SET bookmarked = ? WHERE id = ?', [bookmarked ? 1 : 0, id]);
 
     await this.saveIfWeb();
   }
-
 
   // --------------------------------------------------
   // DELETE NOTE
   // --------------------------------------------------
 
   async delete(id: number): Promise<void> {
-
     await this.initialize();
 
-    await this.db.run(
-      'DELETE FROM notes WHERE id = ?',
-      [id]
-    );
+    await this.db.run('DELETE FROM notes WHERE id = ?', [id]);
 
+    await this.saveIfWeb();
+  }
+
+  async deleteMany(ids: readonly number[]): Promise<void> {
+    await this.initialize();
+
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) {
+      return;
+    }
+    if (uniqueIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+      throw new Error('Cannot delete notes without valid IDs.');
+    }
+
+    const chunkSize = 500;
+    const deleteOperations: capSQLiteSet[] = [];
+    for (let index = 0; index < uniqueIds.length; index += chunkSize) {
+      const chunk = uniqueIds.slice(index, index + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      deleteOperations.push({
+        statement: `DELETE FROM notes WHERE id IN (${placeholders})`,
+        values: chunk,
+      });
+    }
+
+    await this.db.executeSet(deleteOperations, true);
     await this.saveIfWeb();
   }
 
@@ -347,47 +335,42 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // --------------------------------------------------
 
   async search(searchText: string): Promise<Note[]> {
-
     await this.initialize();
 
     const term = `%${searchText.trim()}%`;
 
     const result = await this.db.query(
-      `SELECT DISTINCT notes.*
+      `SELECT notes.*,
+              item.id AS item_id,
+              item.text AS item_text,
+              item.description AS item_description,
+              item.checked AS item_checked,
+              item.position AS item_position
        FROM notes
-       LEFT JOIN note_items
-         ON notes.id = note_items.note_id
-       WHERE notes.title LIKE ?
-          OR notes.content LIKE ?
-          OR note_items.text LIKE ?
-       ORDER BY notes.pinned DESC, notes.updated_at DESC`,
-      [term, term, term]
+       LEFT JOIN note_items item ON item.note_id = notes.id
+       WHERE notes.id IN (
+         SELECT matched_notes.id
+         FROM notes matched_notes
+         LEFT JOIN note_items matched_items ON matched_items.note_id = matched_notes.id
+         WHERE matched_notes.title LIKE ?
+            OR matched_notes.content LIKE ?
+            OR matched_items.text LIKE ?
+       )
+       ORDER BY notes.pinned DESC, notes.updated_at DESC, item.position ASC, item.id ASC`,
+      [term, term, term],
     );
 
-    const notes: Note[] = [];
-
-    for (const row of result.values ?? []) {
-      notes.push(await this.mapNote(row));
-    }
-
-    return notes;
+    return this.mapNoteRows(result.values ?? []);
   }
 
   // --------------------------------------------------
   // UPDATE CHECKLIST ITEM
   // --------------------------------------------------
 
-  async updateItem(
-    itemId: number,
-    data: Partial<NoteItem>
-  ): Promise<void> {
-
+  async updateItem(itemId: number, data: Partial<NoteItem>): Promise<void> {
     await this.initialize();
 
-    const current = await this.db.query(
-      'SELECT * FROM note_items WHERE id = ?',
-      [itemId]
-    );
+    const current = await this.db.query('SELECT * FROM note_items WHERE id = ?', [itemId]);
 
     if (!current.values?.length) {
       throw new Error(`Item with ID ${itemId} was not found.`);
@@ -402,12 +385,10 @@ async update(id: number, data: Partial<Note>): Promise<void> {
       [
         data.text ?? item['text'],
         data.description ?? item['description'] ?? '',
-        data.checked === undefined
-          ? item['checked']
-          : data.checked ? 1 : 0,
+        data.checked === undefined ? item['checked'] : data.checked ? 1 : 0,
         data.position ?? item['position'],
-        itemId
-      ]
+        itemId,
+      ],
     );
 
     await this.updateParentTimestamp(Number(item['note_id']));
@@ -419,13 +400,9 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // --------------------------------------------------
 
   async deleteItem(itemId: number): Promise<void> {
-
     await this.initialize();
 
-    const result = await this.db.query(
-      'SELECT note_id FROM note_items WHERE id = ?',
-      [itemId]
-    );
+    const result = await this.db.query('SELECT note_id FROM note_items WHERE id = ?', [itemId]);
 
     if (!result.values?.length) {
       return;
@@ -433,10 +410,7 @@ async update(id: number, data: Partial<Note>): Promise<void> {
 
     const noteId = Number(result.values[0]['note_id']);
 
-    await this.db.run(
-      'DELETE FROM note_items WHERE id = ?',
-      [itemId]
-    );
+    await this.db.run('DELETE FROM note_items WHERE id = ?', [itemId]);
 
     await this.updateParentTimestamp(noteId);
     await this.saveIfWeb();
@@ -447,13 +421,12 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // --------------------------------------------------
 
   async clearCompletedItems(noteId: number): Promise<void> {
-
     await this.initialize();
 
     await this.db.run(
       `DELETE FROM note_items
        WHERE note_id = ? AND checked = 1`,
-      [noteId]
+      [noteId],
     );
 
     await this.updateParentTimestamp(noteId);
@@ -464,15 +437,48 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // PRIVATE HELPERS
   // --------------------------------------------------
 
+  private mapNoteRows(rows: readonly Record<string, unknown>[]): Note[] {
+    const notes = new Map<number, Note>();
+    for (const row of rows) {
+      const noteId = Number(row['id']);
+      let note = notes.get(noteId);
+      if (!note) {
+        const type = row['type'] as NoteType;
+        note = {
+          id: noteId,
+          title: String(row['title'] ?? ''),
+          type,
+          content: String(row['content'] ?? ''),
+          pinned: Boolean(row['pinned']),
+          bookmarked: Boolean(row['bookmarked']),
+          archived: Boolean(row['archived']),
+          reminderAt: (row['reminder_at'] as string | null | undefined) ?? null,
+          createdAt: row['created_at'] as string | undefined,
+          updatedAt: row['updated_at'] as string | undefined,
+          ...(type === 'text' ? {} : { items: [] }),
+        };
+        notes.set(noteId, note);
+      }
+
+      if (note.type !== 'text' && row['item_id'] !== null && row['item_id'] !== undefined) {
+        note.items?.push({
+          id: Number(row['item_id']),
+          text: String(row['item_text'] ?? ''),
+          description: String(row['item_description'] ?? ''),
+          checked: Boolean(row['item_checked']),
+          position: Number(row['item_position']),
+        });
+      }
+    }
+    return [...notes.values()];
+  }
+
   private async generateTimestampNoteId(): Promise<number> {
     let candidate = Math.max(Date.now(), this.lastGeneratedNoteId + 1);
 
     while (true) {
       this.lastGeneratedNoteId = candidate;
-      const result = await this.db.query(
-        'SELECT 1 FROM notes WHERE id = ?',
-        [candidate]
-      );
+      const result = await this.db.query('SELECT 1 FROM notes WHERE id = ?', [candidate]);
       if (!result.values?.length) {
         return candidate;
       }
@@ -481,84 +487,26 @@ async update(id: number, data: Partial<Note>): Promise<void> {
     }
   }
 
-  private async mapNote(row: any): Promise<Note> {
-
-    const note: Note = {
-      id: Number(row['id']),
-      title: row['title'],
-      type: row['type'] as NoteType,
-      content: row['content'] ?? '',
-      pinned: Boolean(row['pinned']),
-      bookmarked: Boolean(row['bookmarked']),
-      archived: Boolean(row['archived']),
-      reminderAt: row['reminder_at'] ?? null,
-      createdAt: row['created_at'],
-      updatedAt: row['updated_at']
-    };
-
-    if (note.type !== 'text') {
-
-      const result = await this.db.query(
-        `SELECT * FROM note_items
-         WHERE note_id = ?
-         ORDER BY position ASC, id ASC`,
-        [note.id]
-      );
-
-      note.items = (result.values ?? []).map(item => ({
-        id: Number(item['id']),
-        text: item['text'],
-        description: item['description'] ?? '',
-        checked: Boolean(item['checked']),
-        position: Number(item['position'])
-      }));
-    }
-
-    return note;
-  }
-
-  private async insertItems(
-    noteId: number,
-    items: NoteItem[]
-  ): Promise<void> {
-
-    for (let index = 0; index < items.length; index++) {
-
-      const item = items[index];
-
-      await this.db.run(
-        `INSERT INTO note_items
+  private getItemInsertOperations(noteId: number, items: NoteItem[]): capSQLiteSet[] {
+    return items.map((item, index) => ({
+      statement: `INSERT INTO note_items
         (note_id, text, description, checked, position)
        VALUES (?, ?, ?, ?, ?)`,
-        [
-          noteId,
-          item.text,
-        item.description ?? '',
-          item.checked ? 1 : 0,
-          item.position ?? index
-        ]
-      );
-    }
+      values: [noteId, item.text, item.description ?? '', item.checked ? 1 : 0, item.position ?? index],
+    }));
   }
 
   private async updateParentTimestamp(noteId: number): Promise<void> {
-
-    await this.db.run(
-      'UPDATE notes SET updated_at = ? WHERE id = ?',
-      [new Date().toISOString(), noteId]
-    );
+    await this.db.run('UPDATE notes SET updated_at = ? WHERE id = ?', [new Date().toISOString(), noteId]);
   }
 
   private validateNote(note: Note): void {
-
     if (!['text', 'list', 'checklist'].includes(note.type)) {
       throw new Error('Invalid note type.');
     }
-
   }
 
   private async saveIfWeb(): Promise<void> {
-
     if (Capacitor.getPlatform() === 'web') {
       await this.sqlite.saveToStore(this.DB_NAME);
     }
@@ -569,7 +517,6 @@ async update(id: number, data: Partial<Note>): Promise<void> {
   // --------------------------------------------------
 
   async close(): Promise<void> {
-
     if (!this.isInitialized) {
       return;
     }

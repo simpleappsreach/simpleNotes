@@ -25,6 +25,13 @@
   font-weight: 600;
 }
 
+.home-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
 .search-toggle {
   display: inline-flex;
   align-items: center;
@@ -33,15 +40,28 @@
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 50%;
   background: transparent;
-  color: #111827;
-  font-size: 24px;
+  color: #1e3a8a;
   cursor: pointer;
 }
 
-.search-toggle .close-icon {
-  font-size: 29px;
+.download-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.search-toggle ion-icon,
+.download-toggle ion-icon {
+  font-size: 34px;
 }
 
 .search-back {
@@ -448,27 +468,9 @@ ion-fab {
   flex-shrink: 0;
 }
 
-ion-modal.create-note-modal {
-  --width: 90%;
-  --max-width: 360px;
-  --height: auto;
-  --overflow: visible;
-  --border-radius: 18px;
-  --box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
-}
-
-.popup-container {
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.popup-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+ion-modal.download-note-modal {
+  --width: calc(90% + 10px);
+  --max-width: 370px;
 }
 
 .popup-field {
@@ -497,6 +499,24 @@ ion-modal.create-note-modal {
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.download-delete-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #374151;
+  font-size: 15px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.download-delete-option input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: rgb(91, 91, 248);
 }
 
 .popup-input:focus,
@@ -621,34 +641,5 @@ ion-modal.create-note-modal {
 }
 
 .popup-actions {
-  display: flex;
-  gap: 12px;
   margin-top: 6px;
-}
-
-.popup-btn {
-  flex: 1;
-  height: 44px;
-  border: 1px solid #9ca3af;
-  border-radius: 20px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #fff;
-  cursor: pointer;
-  transition:
-    opacity 0.15s ease,
-    transform 0.1s ease;
-}
-
-.popup-btn:active {
-  transform: scale(0.98);
-}
-
-.popup-cancel {
-  background: #e5e7eb;
-  color: #374151;
-}
-
-.popup-ok {
-  background: rgb(91, 91, 248);
 }

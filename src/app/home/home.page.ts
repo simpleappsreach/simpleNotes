@@ -1,16 +1,15 @@
-import {
-  ChangeDetectorRef,
-  Component,
-  HostListener,
-  ViewChild,
-  inject,
-  type ElementRef,
-  type OnDestroy,
-  type OnInit,
-} from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, ViewChild, inject, type ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { NavigationEnd, Router } from '@angular/router';
-import { AlertController, IonContent, IonFab, IonIcon, IonModal } from '@ionic/angular';
+import { Router } from '@angular/router';
+import {
+  AlertController,
+  IonContent,
+  IonFab,
+  IonIcon,
+  IonModal,
+  LoadingController,
+  ToastController,
+} from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
   add,
@@ -19,13 +18,13 @@ import {
   chevronDown,
   close,
   documentTextOutline,
+  download,
   listOutline,
+  search,
   searchOutline,
   star,
   starOutline,
 } from 'ionicons/icons';
-import { filter } from 'rxjs';
-import type { Subscription } from 'rxjs';
 
 import type { Note, NoteType } from '../services/sqlite';
 import { SQLiteService } from '../services/sqlite';
@@ -36,6 +35,21 @@ export interface NoteTypeOption {
 }
 
 type NotesTab = 'all' | 'bookmarks' | NoteType;
+type PdfCategory = 'ALL' | 'TEXT' | 'LISTS' | 'CHECKLISTS';
+type NotePdfCategory = Exclude<PdfCategory, 'ALL'>;
+
+const PDF_CATEGORY_TYPES: Record<NotePdfCategory, NoteType> = {
+  TEXT: 'text',
+  LISTS: 'list',
+  CHECKLISTS: 'checklist',
+};
+const NOTE_TYPE_LABELS: Record<NoteType, string> = {
+  text: 'Text',
+  list: 'List',
+  checklist: 'Checklist',
+};
+const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
 @Component({
   selector: 'app-home',
@@ -43,17 +57,24 @@ type NotesTab = 'all' | 'bookmarks' | NoteType;
   styleUrls: ['home.page.scss'],
   imports: [FormsModule, IonContent, IonFab, IonIcon, IonModal],
 })
-export class HomePage implements OnInit, OnDestroy {
+export class HomePage {
   @ViewChild('createModal') createModal?: IonModal;
+  @ViewChild('downloadModal') downloadModal?: IonModal;
+  @ViewChild('pdfResultModal') pdfResultModal?: IonModal;
   @ViewChild('notesTabs') private notesTabs?: ElementRef<HTMLElement>;
 
   private readonly router = inject(Router);
   private readonly sqlite = inject(SQLiteService);
   private readonly alertController = inject(AlertController);
+  private readonly loadingController = inject(LoadingController);
+  private readonly toastController = inject(ToastController);
   private readonly changeDetector = inject(ChangeDetectorRef);
-  private navigationSubscription?: Subscription;
   private noteLoadVersion = 0;
   private readonly pendingBookmarkUpdates = new Set<number>();
+  private visibleNotesCache: Note[] = [];
+  private cachedNotes?: Note[];
+  private cachedTab?: NotesTab;
+  private cachedQuery?: string;
 
   notes: Note[] = [];
   activeTab: NotesTab = 'all';
@@ -65,12 +86,23 @@ export class HomePage implements OnInit, OnDestroy {
   selectedTypeLabel = 'Text';
   isNameError = false;
   isTypeDropdownOpen = false;
+  isCreatingNote = false;
+  pdfName = '';
+  pdfCategory: PdfCategory = 'ALL';
+  isPdfCategoryDropdownOpen = false;
+  isPdfNameError = false;
+  isPdfExporting = false;
+  deleteAfterDownload = false;
+  pdfResultTitle = 'Download complete';
+  pdfResultMessage = '';
 
   readonly options: readonly NoteTypeOption[] = [
     { name: 'Text', type: 'text' },
     { name: 'List', type: 'list' },
     { name: 'Checklist', type: 'checklist' },
   ];
+
+  readonly pdfCategoryOptions: readonly PdfCategory[] = ['ALL', 'TEXT', 'LISTS', 'CHECKLISTS'];
 
   readonly categories = [
     { title: 'Text', type: 'text', icon: 'document-text-outline', color: 'text' },
@@ -82,8 +114,8 @@ export class HomePage implements OnInit, OnDestroy {
     { label: 'ALL', value: 'all' },
     { label: 'BOOKMARKS', value: 'bookmarks' },
     { label: 'TEXT', value: 'text' },
-    { label: 'LIST', value: 'list' },
-    { label: 'CHECKLIST', value: 'checklist' },
+    { label: 'LISTS', value: 'list' },
+    { label: 'CHECKLISTS', value: 'checklist' },
   ];
 
   constructor() {
@@ -94,23 +126,13 @@ export class HomePage implements OnInit, OnDestroy {
       chevronDown,
       close,
       documentTextOutline,
+      download,
       listOutline,
+      search,
       searchOutline,
       star,
       starOutline,
     });
-  }
-
-  ngOnInit(): void {
-    // Reload notes after returning from the editor, including autosaved changes.
-    this.navigationSubscription = this.router.events
-      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
-      .subscribe((event) => {
-        if (event.urlAfterRedirects.split('?')[0] === '/') {
-          void this.loadNotes();
-        }
-      });
-    void this.loadNotes();
   }
 
   ionViewWillEnter(): void {
@@ -122,36 +144,27 @@ export class HomePage implements OnInit, OnDestroy {
     this.scrollActiveTabIntoView('auto');
   }
 
-  ngOnDestroy(): void {
-    this.navigationSubscription?.unsubscribe();
-  }
-
   get visibleNotes(): Note[] {
-    const notes =
-      this.activeTab === 'bookmarks'
-        ? this.notes.filter((note) => note.bookmarked)
-        : this.activeTab === 'all'
-          ? this.notes
-          : this.notes.filter((note) => note.type === this.activeTab);
     const query = this.appliedSearchText.toLowerCase();
+    if (this.cachedNotes !== this.notes || this.cachedTab !== this.activeTab || this.cachedQuery !== query) {
+      const notes =
+        this.activeTab === 'bookmarks'
+          ? this.notes.filter((note) => note.bookmarked)
+          : this.activeTab === 'all'
+            ? this.notes
+            : this.notes.filter((note) => note.type === this.activeTab);
 
-    return [...notes]
-      .sort((a, b) => Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? ''))
-      .filter((note) => !query || this.getSearchableText(note).includes(query));
+      this.visibleNotesCache = this.sortNotesByCreationDate(notes).filter(
+        (note) => !query || this.getSearchableText(note).includes(query),
+      );
+      this.cachedNotes = this.notes;
+      this.cachedTab = this.activeTab;
+      this.cachedQuery = query;
+    }
+    return this.visibleNotesCache;
   }
 
   async openCreatePopup(): Promise<void> {
-    try {
-      // Fetch and print the latest database state before showing the create popup.
-      this.notes = await this.sqlite.read();
-      this.changeDetector.markForCheck();
-      console.log('Current notes:', this.notes);
-    } catch (error) {
-      console.error('Unable to read notes before creating a new note:', error);
-      await this.showError('Unable to load current notes.');
-      return;
-    }
-
     this.noteName = '';
     this.selectedType = 'text';
     this.selectedTypeLabel = 'Text';
@@ -164,6 +177,124 @@ export class HomePage implements OnInit, OnDestroy {
     this.isNameError = false;
     this.isTypeDropdownOpen = false;
     await this.createModal?.dismiss();
+  }
+
+  async openDownloadPopup(): Promise<void> {
+    this.pdfName = '';
+    this.pdfCategory = 'ALL';
+    this.isPdfCategoryDropdownOpen = false;
+    this.isPdfNameError = false;
+    this.deleteAfterDownload = false;
+    await this.downloadModal?.present();
+  }
+
+  async closeDownloadPopup(): Promise<void> {
+    this.isPdfCategoryDropdownOpen = false;
+    await this.downloadModal?.dismiss();
+  }
+
+  async closePdfResult(): Promise<void> {
+    await this.pdfResultModal?.dismiss();
+  }
+
+  async confirmDownload(): Promise<void> {
+    const pdfName = this.pdfName.trim();
+    if (!pdfName) {
+      this.isPdfNameError = true;
+      return;
+    }
+    if (this.isPdfExporting) {
+      return;
+    }
+
+    const category = this.pdfCategory;
+    const shouldDeleteAfterDownload = this.deleteAfterDownload;
+    this.isPdfExporting = true;
+    this.isPdfCategoryDropdownOpen = false;
+    const loadingStartedAt = Date.now();
+    let loading: HTMLIonLoadingElement | undefined;
+    let outcome: 'success' | 'download-error' | 'delete-error' | 'empty' = 'empty';
+    try {
+      loading = await this.loadingController.create({
+        message: 'Preparing PDF...',
+        spinner: 'crescent',
+        backdropDismiss: false,
+      });
+      await loading.present();
+
+      const notes = await this.sqlite.read();
+      this.notes = notes;
+      this.changeDetector.markForCheck();
+      const notesToExport = this.sortNotesByCreationDate(notes).filter((note) =>
+        this.matchesPdfCategory(note, category),
+      );
+      if (notesToExport.length) {
+        const { downloadNotesPdf } = await import('../services/notes-pdf');
+        await downloadNotesPdf(notesToExport, pdfName);
+        outcome = 'success';
+
+        if (shouldDeleteAfterDownload) {
+          try {
+            const noteIds: number[] = [];
+            for (const note of notesToExport) {
+              if (note.id === undefined) {
+                throw new Error('A selected note is missing its database ID.');
+              }
+              noteIds.push(note.id);
+            }
+            await this.sqlite.deleteMany(noteIds);
+            this.notes = this.notes.filter((note) => !noteIds.includes(note.id ?? -1));
+          } catch (error) {
+            console.error('PDF downloaded, but selected notes could not be deleted:', error);
+            outcome = 'delete-error';
+          }
+        }
+
+        await this.downloadModal?.dismiss();
+      }
+    } catch (error) {
+      console.error('Unable to create or download the PDF:', error);
+      if (outcome === 'empty') {
+        outcome = 'download-error';
+      }
+    } finally {
+      await new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, 1000 - (Date.now() - loadingStartedAt))));
+      if (loading) {
+        await loading.dismiss();
+      }
+      this.isPdfExporting = false;
+      this.changeDetector.markForCheck();
+    }
+
+    if (outcome === 'empty') {
+      const toast = await this.toastController.create({
+        message: 'No notes to download.',
+        duration: 2000,
+        position: 'bottom',
+      });
+      await toast.present();
+    } else if (outcome === 'success') {
+      await this.showPdfExportResult('PDF downloaded successfully.', true);
+    } else if (outcome === 'delete-error') {
+      await this.showPdfExportResult('PDF downloaded successfully, but the selected notes could not be deleted.', true);
+    } else {
+      await this.showPdfExportResult("Couldn't download the PDF. Please try again.", false);
+    }
+  }
+
+  onPdfNameChange(): void {
+    if (this.pdfName.trim()) {
+      this.isPdfNameError = false;
+    }
+  }
+
+  togglePdfCategoryDropdown(): void {
+    this.isPdfCategoryDropdownOpen = !this.isPdfCategoryDropdownOpen;
+  }
+
+  selectPdfCategory(category: PdfCategory): void {
+    this.pdfCategory = category;
+    this.isPdfCategoryDropdownOpen = false;
   }
 
   toggleTypeDropdown(): void {
@@ -183,20 +314,33 @@ export class HomePage implements OnInit, OnDestroy {
   }
 
   async confirmCreate(): Promise<void> {
+    if (this.isCreatingNote) {
+      return;
+    }
+
     const trimmedName = this.noteName.trim();
     if (!trimmedName) {
       this.isNameError = true;
       return;
     }
 
+    this.isCreatingNote = true;
     this.isNameError = false;
     this.isSearchOpen = false;
     this.resetSearch();
     this.isTypeDropdownOpen = false;
-    await this.createModal?.dismiss();
-    await this.router.navigate(['/add-edit-item', this.selectedType], {
-      queryParams: { name: trimmedName, draftId: Date.now().toString() },
-    });
+    try {
+      await this.createModal?.dismiss();
+      await this.router.navigate(['/add-edit-item', this.selectedType], {
+        queryParams: { name: trimmedName, draftId: Date.now().toString() },
+      });
+    } catch (error) {
+      console.error('Unable to open the new note:', error);
+      await this.showError('Unable to open a new note.');
+    } finally {
+      this.isCreatingNote = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
   private async loadNotes(): Promise<void> {
@@ -278,18 +422,39 @@ export class HomePage implements OnInit, OnDestroy {
       .toLowerCase();
   }
 
+  private matchesPdfCategory(note: Note, category: PdfCategory): boolean {
+    return category === 'ALL' || note.type === PDF_CATEGORY_TYPES[category];
+  }
+
+  private sortNotesByCreationDate(notes: readonly Note[]): Note[] {
+    const creationTime = (note: Note): number => {
+      const timestamp = Date.parse(note.createdAt ?? '');
+      return Number.isFinite(timestamp) ? timestamp : (note.id ?? 0);
+    };
+
+    return [...notes].sort((a, b) => creationTime(b) - creationTime(a) || (b.id ?? 0) - (a.id ?? 0));
+  }
+
   getCategoryCount(type: NoteType): string {
     return String(this.notes.filter((note) => note.type === type).length).padStart(2, '0');
   }
 
   getTypeLabel(type: NoteType): string {
-    return type === 'checklist' ? 'Checklist' : type === 'list' ? 'List' : 'Text';
+    return NOTE_TYPE_LABELS[type];
   }
 
   getChecklistProgressLabel(note: Note): string {
-    const items = (note.items ?? []).filter((item) => item.text.trim());
-    const completed = items.filter((item) => item.checked).length;
-    return `${completed} of ${items.length} completed`;
+    let total = 0;
+    let completed = 0;
+    for (const item of note.items ?? []) {
+      if (item.text.trim()) {
+        total++;
+        if (item.checked) {
+          completed++;
+        }
+      }
+    }
+    return `${completed} of ${total} completed`;
   }
 
   formatCreatedAt(value?: string): string {
@@ -302,10 +467,7 @@ export class HomePage implements OnInit, OnDestroy {
       return '';
     }
 
-    const time = new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(date);
+    const time = TIME_FORMATTER.format(date);
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(today.getDate() - 1);
@@ -316,10 +478,7 @@ export class HomePage implements OnInit, OnDestroy {
     if (date.toDateString() === yesterday.toDateString()) {
       return 'Yesterday';
     }
-    return new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-    }).format(date);
+    return DATE_FORMATTER.format(date);
   }
 
   selectTab(tab: NotesTab): void {
@@ -377,5 +536,11 @@ export class HomePage implements OnInit, OnDestroy {
       buttons: ['OK'],
     });
     await alert.present();
+  }
+
+  private async showPdfExportResult(message: string, succeeded: boolean): Promise<void> {
+    this.pdfResultTitle = succeeded ? 'Download complete' : 'Download failed';
+    this.pdfResultMessage = message;
+    await this.pdfResultModal?.present();
   }
 }

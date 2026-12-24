@@ -18,7 +18,18 @@
           {{ saveStatusLabel }}
         </span>
       }
-      <ion-button color="danger" aria-label="Delete item" (click)="openDeletePopup()">
+      @if (noteId !== undefined) {
+        <ion-button
+          class="download-note-button"
+          fill="clear"
+          aria-label="Download note as PDF"
+          [disabled]="isPdfExporting"
+          (click)="downloadCurrentNotePdf()"
+        >
+          <ion-icon slot="icon-only" name="download"></ion-icon>
+        </ion-button>
+      }
+      <ion-button color="danger" aria-label="Delete note" (click)="openDeletePopup()">
         <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
       </ion-button>
     </ion-buttons>
@@ -156,14 +167,26 @@
   </div>
 </ion-content>
 
-<ion-modal #deleteModal class="create-note-modal delete-note-modal">
+<ion-modal #deleteModal class="create-note-modal">
   <ng-template>
     <div class="popup-container">
       <h2 class="popup-title">Confirm deletion</h2>
-      <p class="delete-confirm-copy">Are you sure you want to delete this? This action cannot be undone.</p>
+      <p class="popup-copy">Are you sure you want to delete this? This action cannot be undone.</p>
       <div class="popup-actions">
         <button type="button" class="popup-btn popup-cancel" (click)="cancelDelete()">Cancel</button>
         <button type="button" class="popup-btn popup-delete" (click)="confirmDelete()">Delete</button>
+      </div>
+    </div>
+  </ng-template>
+</ion-modal>
+
+<ion-modal #pdfResultModal class="create-note-modal">
+  <ng-template>
+    <div class="popup-container">
+      <h2 class="popup-title">{{ pdfResultTitle }}</h2>
+      <p class="popup-copy">{{ pdfResultMessage }}</p>
+      <div class="popup-actions">
+        <button type="button" class="popup-btn popup-ok" (click)="closePdfResult()">OK</button>
       </div>
     </div>
   </ng-template>

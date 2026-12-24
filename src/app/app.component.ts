@@ -1,4 +1,3 @@
-
 import { Component, CUSTOM_ELEMENTS_SCHEMA, inject } from '@angular/core';
 import type { AfterViewInit } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
@@ -19,7 +18,6 @@ export class AppComponent implements AfterViewInit {
   async ngAfterViewInit(): Promise<void> {
     try {
       await this.sqliteService.initialize();
-      console.log('SQLite database initialized successfully');
     } catch (error) {
       console.error('SQLite initialization failed:', error);
     }

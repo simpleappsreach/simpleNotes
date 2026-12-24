@@ -13,9 +13,18 @@ import {
   IonProgressBar,
   IonTitle,
   IonToolbar,
+  LoadingController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { add, arrowBack, checkmarkCircle, documentTextOutline, ellipseOutline, trashOutline } from 'ionicons/icons';
+import {
+  add,
+  arrowBack,
+  checkmarkCircle,
+  documentTextOutline,
+  download,
+  ellipseOutline,
+  trashOutline,
+} from 'ionicons/icons';
 
 import type { Note, NoteItem, NoteType } from '../services/sqlite';
 import { SQLiteService } from '../services/sqlite';
@@ -61,11 +70,13 @@ const EMPTY_CHECKLIST_ITEM: ChecklistItemRow = {
 })
 export class AddEditItemComponent implements OnInit, OnDestroy {
   @ViewChild('deleteModal') deleteModal?: IonModal;
+  @ViewChild('pdfResultModal') pdfResultModal?: IonModal;
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly sqlite = inject(SQLiteService);
   private readonly alertController = inject(AlertController);
+  private readonly loadingController = inject(LoadingController);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   noteId?: number;
@@ -77,6 +88,9 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
   checklistItems: ChecklistItemRow[] = [{ ...EMPTY_CHECKLIST_ITEM }];
   isAddListDisabled = true;
   isAddChecklistDisabled = true;
+  isPdfExporting = false;
+  pdfResultTitle = 'Download complete';
+  pdfResultMessage = '';
   saveStatus: SaveStatus = 'idle';
   private isInitializing = true;
   private isDeleting = false;
@@ -85,6 +99,7 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
   private activeRouteKey?: string;
   private saveTimer?: ReturnType<typeof setTimeout>;
   private saveQueue: Promise<void> = Promise.resolve();
+  private pendingNoteCreation?: Promise<number>;
 
   constructor() {
     addIcons({
@@ -92,6 +107,7 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
       arrowBack,
       checkmarkCircle,
       documentTextOutline,
+      download,
       ellipseOutline,
       trashOutline,
     });
@@ -117,7 +133,9 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
     }
 
     this.activeRouteKey = routeKey;
-    await this.flushPendingSave();
+    if (this.noteId !== undefined || this.pendingNoteCreation) {
+      await this.flushPendingSave();
+    }
     this.isInitializing = true;
     this.isDeleting = false;
     this.noteId = undefined;
@@ -155,18 +173,24 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
         return;
       }
     } else {
+      const creation = this.sqlite.create({
+        title: this.noteName,
+        type: this.noteType,
+        content: '',
+        items: [],
+      });
+      this.pendingNoteCreation = creation;
       try {
-        this.noteId = await this.sqlite.create({
-          title: this.noteName,
-          type: this.noteType,
-          content: '',
-          items: [],
-        });
+        this.noteId = await creation;
       } catch (error) {
         console.error('Unable to create note:', error);
         await this.showError('Unable to create this note.');
         await this.router.navigateByUrl('/');
         return;
+      } finally {
+        if (this.pendingNoteCreation === creation) {
+          this.pendingNoteCreation = undefined;
+        }
       }
     }
 
@@ -262,9 +286,62 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
     return this.saveStatus === 'error' ? 'Save failed' : '';
   }
 
+  async downloadCurrentNotePdf(): Promise<void> {
+    const noteId = this.noteId;
+    if (noteId === undefined || this.isPdfExporting || this.isInitializing || this.isDeleting) {
+      return;
+    }
+
+    this.isPdfExporting = true;
+    this.changeDetector.markForCheck();
+
+    const loadingStartedAt = Date.now();
+    let loading: HTMLIonLoadingElement | undefined;
+    let succeeded = false;
+    try {
+      loading = await this.loadingController.create({
+        message: 'Preparing PDF...',
+        spinner: 'crescent',
+        backdropDismiss: false,
+      });
+      await loading.present();
+
+      const draft = {
+        title: this.noteName,
+        type: this.noteType,
+        content: this.noteType === 'text' ? this.noteText : '',
+        items: this.getNoteItems(),
+      };
+      const storedNote = await this.sqlite.read(noteId);
+      if (!storedNote) {
+        throw new Error(`Note with ID ${noteId} was not found.`);
+      }
+
+      const note: Note = { ...storedNote, ...draft };
+      const { downloadNotesPdf } = await import('../services/notes-pdf');
+      await downloadNotesPdf([note], note.title.trim() || 'Untitled');
+      succeeded = true;
+    } catch (error) {
+      console.error('Unable to download note as PDF:', error);
+    } finally {
+      await new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, 1000 - (Date.now() - loadingStartedAt))));
+      if (loading) {
+        await loading.dismiss();
+      }
+      this.isPdfExporting = false;
+      this.changeDetector.markForCheck();
+    }
+
+    await this.showPdfDownloadResult(succeeded);
+  }
+
   async goBack(): Promise<void> {
     await this.flushPendingSave();
     await this.router.navigateByUrl('/');
+  }
+
+  async closePdfResult(): Promise<void> {
+    await this.pdfResultModal?.dismiss();
   }
 
   async openDeletePopup(): Promise<void> {
@@ -398,13 +475,22 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
     }, 300);
   }
 
-  flushPendingSave(): Promise<void> {
+  async flushPendingSave(): Promise<void> {
+    const pendingCreation = this.pendingNoteCreation;
+    if (pendingCreation) {
+      try {
+        await pendingCreation;
+      } catch {
+        // initializeRoute reports note creation failures.
+      }
+    }
+
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
       this.enqueueSave(this.saveVersion);
     }
-    return this.saveQueue;
+    await this.saveQueue;
   }
 
   private enqueueSave(version: number): void {
@@ -445,5 +531,11 @@ export class AddEditItemComponent implements OnInit, OnDestroy {
       buttons: ['OK'],
     });
     await alert.present();
+  }
+
+  private async showPdfDownloadResult(succeeded: boolean): Promise<void> {
+    this.pdfResultTitle = succeeded ? 'Download complete' : 'Download failed';
+    this.pdfResultMessage = succeeded ? 'PDF downloaded successfully.' : "Couldn't download the PDF. Please try again.";
+    await this.pdfResultModal?.present();
   }
 }

@@ -42,6 +42,16 @@ ion-title {
   color: #dc2626;
 }
 
+.download-note-button {
+  --color: #6b7280;
+  width: 54px !important;
+  height: 54px !important;
+}
+
+.download-note-button ion-icon {
+  font-size: 34px;
+}
+
 .editor-content {
   flex: 1 1 0;
   height: auto;
@@ -340,54 +350,6 @@ ion-title {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-}
-
-ion-modal.create-note-modal {
-  --width: 90%;
-  --max-width: 360px;
-  --height: auto;
-  --overflow: visible;
-  --border-radius: 18px;
-  --box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
-}
-
-.popup-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 22px;
-}
-
-.popup-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.delete-confirm-copy {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.4;
-}
-
-.popup-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.popup-btn {
-  flex: 1;
-  min-height: 48px;
-  border: 1px solid #9ca3af;
-  border-radius: 20px;
-  font-size: 18px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.popup-cancel {
-  background: #e5e7eb;
-  color: #374151;
 }
 
 .popup-delete {

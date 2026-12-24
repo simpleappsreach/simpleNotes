@@ -2,9 +2,7 @@ import type { CanDeactivateFn, Routes } from '@angular/router';
 
 import type { AddEditItemComponent } from './add-edit-item/add-edit-item.component';
 
-const flushEditorChanges: CanDeactivateFn<AddEditItemComponent> = async (
-  component,
-) => {
+const flushEditorChanges: CanDeactivateFn<AddEditItemComponent> = async (component) => {
   await component.flushPendingSave();
   return true;
 };

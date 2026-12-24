@@ -10,20 +10,20 @@
  */
 
 /* Core CSS required for Ionic components to work properly */
-@import "@ionic/angular/css/core.css";
+@import '@ionic/angular/css/core.css';
 
 /* Basic CSS for apps built with Ionic */
-@import "@ionic/angular/css/normalize.css";
-@import "@ionic/angular/css/structure.css";
-@import "@ionic/angular/css/typography.css";
-@import "@ionic/angular/css/display.css";
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import '@ionic/angular/css/typography.css';
+@import '@ionic/angular/css/display.css';
 
 /* Optional CSS utils that can be commented out */
-@import "@ionic/angular/css/padding.css";
-@import "@ionic/angular/css/float-elements.css";
-@import "@ionic/angular/css/text-alignment.css";
-@import "@ionic/angular/css/text-transformation.css";
-@import "@ionic/angular/css/flex-utils.css";
+@import '@ionic/angular/css/padding.css';
+@import '@ionic/angular/css/float-elements.css';
+@import '@ionic/angular/css/text-alignment.css';
+@import '@ionic/angular/css/text-transformation.css';
+@import '@ionic/angular/css/flex-utils.css';
 
 /**
  * Ionic Dark Mode
@@ -35,3 +35,75 @@
 /* @import "@ionic/angular/css/palettes/dark.always.css"; */
 /* @import "@ionic/angular/css/palettes/dark.class.css"; */
 @import '@ionic/angular/css/palettes/dark.system.css';
+
+ion-modal.create-note-modal {
+  --width: 90%;
+  --max-width: 360px;
+  --height: auto;
+  --overflow: visible;
+  --border-radius: 18px;
+  --box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+  --popup-button-height: 48px;
+}
+
+ion-modal.home-popup {
+  --popup-button-height: 44px;
+}
+
+.popup-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+}
+
+.popup-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.popup-copy {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.popup-btn {
+  flex: 1;
+  height: var(--popup-button-height, 48px);
+  border: 1px solid #9ca3af;
+  border-radius: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    transform 0.1s ease;
+}
+
+.popup-btn:active {
+  transform: scale(0.98);
+}
+
+.popup-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.popup-cancel {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.popup-ok {
+  border-color: rgb(91, 91, 248);
+  background: rgb(91, 91, 248);
+  color: #fff;
+}
